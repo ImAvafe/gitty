@@ -135,17 +135,6 @@ class GitIcon extends StatelessWidget {
   }
 }
 
-/// Paints a monochrome `icon` (not [Icons.dot]) `size` points square onto
-/// `canvas` in `color`: the menu bar icon's renderer uses it.
-void paintIcon(Canvas canvas, Icons icon, double size, Color color) {
-  final data = _icons[icon.file]!;
-  _IconPainter(
-    _pathOf(icon, data),
-    data,
-    color,
-  ).paint(canvas, Size.square(size));
-}
-
 class _IconPainter extends CustomPainter {
   _IconPainter(this.path, this.data, this.color);
 

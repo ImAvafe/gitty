@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'app.dart';
-import 'tray.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -22,9 +21,6 @@ Future<void> main() async {
     await windowManager.show();
     await windowManager.focus();
   });
-  await windowManager.setPreventClose(true);
-  windowManager.addListener(HideOnClose());
-  setUpTray();
   connectGitHub();
   runApp(const GitDashApp());
 }

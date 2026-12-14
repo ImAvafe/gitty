@@ -8,9 +8,8 @@ stays in your Keychain.
 Built with Flutter, [Mix](https://pub.dev/packages/mix) and
 [Remix](https://pub.dev/packages/remix) for the interface,
 [Signals](https://pub.dev/packages/signals) for state, and
-[window_manager](https://pub.dev/packages/window_manager) and
-[tray_manager](https://pub.dev/packages/tray_manager) for the window and the
-menu bar icon. The design lives in Figma.
+[window_manager](https://pub.dev/packages/window_manager) for the frameless
+window. The design lives in Figma.
 
 ## Run
 
@@ -35,9 +34,3 @@ SCREENSHOTS=1 flutter test test/tool/screenshots_test.dart
 ```
 
 Renders 1920×1080 screenshots with sample data into `build/screenshots/`.
-
-```bash
-RENDER_TRAY_ICON=1 flutter test test/tool/render_tray_icon_test.dart
-```
-
-Redraws `assets/tray_icon.png` from the icon set.

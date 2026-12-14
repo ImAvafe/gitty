@@ -26,7 +26,7 @@ const _sidebarMin = 200.0;
 const _sidebarMax = 400.0;
 
 /// Command-K toggles the search modal.
-void toggleSearch() {
+void _toggleSearch() {
   if (search.open.peek()) {
     search.close();
   } else {
@@ -67,7 +67,7 @@ class _InterfaceState extends State<Interface> {
     }
     if (event.logicalKey == LogicalKeyboardKey.keyK &&
         HardwareKeyboard.instance.isMetaPressed) {
-      toggleSearch();
+      _toggleSearch();
       return true;
     }
     return false;

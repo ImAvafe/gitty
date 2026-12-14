@@ -7,6 +7,7 @@
 library;
 
 import 'package:flutter/widgets.dart';
+import 'package:appflowy_editor/appflowy_editor.dart' show EditorState;
 import 'package:mix/mix.dart';
 import 'package:signals/signals_flutter.dart';
 
@@ -379,8 +380,9 @@ class _TitleState extends State<_Title> {
 /// A description box's height at least (`min-h-32`).
 const _descriptionHeight = 128.0;
 
-/// The description, as Markdown in a bordered box. Pressing it turns it into
-/// a field with Cancel and Save.
+/// The description, as Markdown in a bordered box, edited in place: once
+/// it differs from what GitHub has, Cancel and Save show. Markdown the
+/// editor can't write back (tables, HTML, fenced code) is shown read-only.
 class _Description extends StatefulWidget {
   const _Description(this.shown, this.details);
 
@@ -392,80 +394,66 @@ class _Description extends StatefulWidget {
 }
 
 class _DescriptionState extends State<_Description> {
-  late final _draft = TextEditingController(text: widget.details.body);
-  bool _editing = false;
+  late EditorState _editor = editorOf(widget.details.body);
 
-  @override
-  void dispose() {
-    _draft.dispose();
-    super.dispose();
+  /// What GitHub has, as the editor writes it (its own list markers and
+  /// spacing): the box differs from it once something is typed.
+  late String _saved = markdownOf(_editor);
+  bool _dirty = false;
+
+  void _cancel() => setState(() {
+    _editor = editorOf(_saved);
+    _dirty = false;
+  });
+
+  void _save() {
+    final body = markdownOf(_editor);
+    setState(() {
+      _saved = body;
+      _dirty = false;
+    });
+    issueView.setBody(body);
   }
-
-  bool get _dirty => _draft.text != widget.details.body;
 
   @override
   Widget build(BuildContext context) {
     final body = widget.details.body;
     final canEdit = widget.details.viewerCanUpdate && !widget.shown.pending;
-    if (_editing) {
-      return ListenableBuilder(
-        listenable: _draft,
-        builder: (context, _) => TextBox(
-          controller: _draft,
-          hint: 'Add a description',
-          autofocus: true,
-          minHeight: _descriptionHeight,
-          onEscape: _cancel,
-          buttons: [
-            Button(
-              'Cancel',
-              variant: ButtonVariant.secondary,
-              onPress: _cancel,
-            ),
-            Opacity(
-              opacity: _dirty ? 1 : 0.5,
-              child: Button(
-                'Save',
-                onPress: () {
-                  if (!_dirty) return;
-                  issueView.setBody(_draft.text);
-                  setState(() => _editing = false);
-                },
-              ),
-            ),
-          ],
-        ),
+    final lossy = editsLossily(body);
+    if (!canEdit || lossy) {
+      final shown = Box(
+        style: textBoxFrame().constraints(.minHeight(_descriptionHeight)),
+        child: body.trim().isEmpty
+            ? const _Note('No description')
+            : MarkdownView(body),
+      );
+      if (!canEdit) return shown;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 4,
+        children: [
+          shown,
+          const _Note(
+            'This description has tables or HTML: edit it on GitHub.',
+          ),
+        ],
       );
     }
-    final shown = Box(
-      style: textBoxFrame().constraints(.minHeight(_descriptionHeight)),
-      child: body.trim().isEmpty
-          ? const _Note('No description')
-          : MarkdownView(body),
+    return TextBox(
+      key: ObjectKey(_editor),
+      editor: _editor,
+      hint: 'Add a description',
+      minHeight: _descriptionHeight,
+      showButtons: _dirty,
+      onChanged: () {
+        final dirty = markdownOf(_editor) != _saved;
+        if (dirty != _dirty) setState(() => _dirty = dirty);
+      },
+      buttons: [
+        Button('Cancel', variant: ButtonVariant.secondary, onPress: _cancel),
+        Button('Save', onPress: _save),
+      ],
     );
-    if (!canEdit) return shown;
-    return MouseRegion(
-      cursor: SystemMouseCursors.text,
-      child: GestureDetector(
-        onTap: () {
-          _draft.text = body;
-          setState(() => _editing = true);
-        },
-        child: body.trim().isEmpty
-            ? Box(
-                style: textBoxFrame().constraints(
-                  .minHeight(_descriptionHeight),
-                ),
-                child: const _Note('Add a description'),
-              )
-            : shown,
-      ),
-    );
-  }
-
-  void _cancel() {
-    _draft.text = widget.details.body;
-    setState(() => _editing = false);
   }
 }
 
@@ -659,14 +647,11 @@ class _CommentView extends StatefulWidget {
 
 class _CommentViewState extends State<_CommentView> {
   final _menu = MenuController();
-  final _draft = TextEditingController();
-  bool _editing = false;
+  EditorState? _editing;
 
-  @override
-  void dispose() {
-    _draft.dispose();
-    super.dispose();
-  }
+  /// Tables and HTML would be lost by editing it here.
+  bool get _canEdit =>
+      widget.comment.viewerCanUpdate && !editsLossily(widget.comment.body);
 
   @override
   Widget build(BuildContext context) {
@@ -691,7 +676,7 @@ class _CommentViewState extends State<_CommentView> {
                     weight: semibold,
                   ),
                   Expanded(child: _Muted('commented ${ago(c.createdAt)}')),
-                  if (c.viewerCanUpdate || c.viewerCanDelete)
+                  if (_canEdit || c.viewerCanDelete)
                     Menu(
                       controller: _menu,
                       alignEnd: true,
@@ -707,24 +692,23 @@ class _CommentViewState extends State<_CommentView> {
                     ),
                 ],
               ),
-              if (_editing)
+              if (_editing case final editor?)
                 TextBox(
-                  controller: _draft,
+                  editor: editor,
                   hint: 'Comment',
                   autofocus: true,
                   minHeight: 96,
-                  onEscape: () => setState(() => _editing = false),
                   buttons: [
                     Button(
                       'Cancel',
                       variant: ButtonVariant.secondary,
-                      onPress: () => setState(() => _editing = false),
+                      onPress: () => setState(() => _editing = null),
                     ),
                     Button(
                       'Save',
                       onPress: () {
-                        setState(() => _editing = false);
-                        issueView.editComment(c.id, _draft.text);
+                        setState(() => _editing = null);
+                        issueView.editComment(c.id, markdownOf(editor));
                       },
                     ),
                   ],
@@ -741,16 +725,13 @@ class _CommentViewState extends State<_CommentView> {
   List<MenuEntry> _entries() {
     final c = widget.comment;
     return [
-      if (c.viewerCanUpdate)
+      if (_canEdit)
         MenuItem(
           'Edit',
           icon: Icons.edit,
-          onSelect: () {
-            _draft.text = c.body;
-            setState(() => _editing = true);
-          },
+          onSelect: () => setState(() => _editing = editorOf(c.body)),
         ),
-      if (c.viewerCanUpdate && c.viewerCanDelete) const MenuSeparator(),
+      if (_canEdit && c.viewerCanDelete) const MenuSeparator(),
       if (c.viewerCanDelete)
         MenuItem(
           'Delete',
@@ -771,22 +752,23 @@ class _Composer extends StatefulWidget {
 }
 
 class _ComposerState extends State<_Composer> {
-  final _draft = TextEditingController();
+  EditorState _editor = editorOf('');
+  bool _empty = true;
   bool _sending = false;
 
-  @override
-  void dispose() {
-    _draft.dispose();
-    super.dispose();
-  }
-
   Future<void> _send() async {
-    if (_sending || _draft.text.trim().isEmpty) return;
+    final body = markdownOf(_editor);
+    if (_sending || body.isEmpty) return;
     setState(() => _sending = true);
-    final sent = await issueView.addComment(_draft.text);
+    final sent = await issueView.addComment(body);
     if (!mounted) return;
-    setState(() => _sending = false);
-    if (sent) _draft.clear();
+    setState(() {
+      _sending = false;
+      if (sent) {
+        _editor = editorOf('');
+        _empty = true;
+      }
+    });
   }
 
   @override
@@ -796,21 +778,23 @@ class _ComposerState extends State<_Composer> {
     children: [
       Avatar(login: userState.user.peek()?.login ?? '', size: 32),
       Expanded(
-        child: ListenableBuilder(
-          listenable: _draft,
-          builder: (context, _) => TextBox(
-            controller: _draft,
-            hint: 'Leave a comment',
-            buttons: [
-              Opacity(
-                opacity: _draft.text.trim().isEmpty || _sending ? 0.5 : 1,
-                child: Button(
-                  _sending ? 'Commenting…' : 'Comment',
-                  onPress: _send,
-                ),
+        child: TextBox(
+          key: ObjectKey(_editor),
+          editor: _editor,
+          hint: 'Leave a comment',
+          onChanged: () {
+            final empty = markdownOf(_editor).isEmpty;
+            if (empty != _empty) setState(() => _empty = empty);
+          },
+          buttons: [
+            Opacity(
+              opacity: _empty || _sending ? 0.5 : 1,
+              child: Button(
+                _sending ? 'Commenting…' : 'Comment',
+                onPress: _send,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     ],
