@@ -1,0 +1,85 @@
+/// GitDash's root: the theme for the appearance, then the sign-in screen
+/// until someone is signed in, then the interface.
+library;
+
+import 'dart:developer' as developer;
+
+import 'package:flutter/widgets.dart';
+import 'package:signals/signals_flutter.dart';
+
+import 'state/preferences.dart';
+import 'state/repositories.dart';
+import 'state/user.dart';
+import 'theme/gitdash_theme.dart';
+import 'ui/interface.dart';
+import 'ui/sign_in.dart';
+
+/// Shows the saved appearance, signs in with the saved token, and fetches
+/// the boards whenever someone signs in.
+void connectGitHub() {
+  preferences.apply();
+  userState.restore();
+  effect(() {
+    final signIn = userState.signIn.value;
+    untracked(() {
+      switch (signIn) {
+        case SignedIn():
+          repositories.refresh();
+        case Failed(:final message):
+          developer.log('GitHub sign-in: $message', name: 'gitdash');
+        default:
+      }
+    });
+  });
+}
+
+class GitDashApp extends StatefulWidget {
+  const GitDashApp({super.key});
+
+  @override
+  State<GitDashApp> createState() => _GitDashAppState();
+}
+
+class _GitDashAppState extends State<GitDashApp> {
+  /// The one screen, in an overlay of its own: the app needs no routes, but
+  /// drags and menus float in an [Overlay].
+  late final _screen = OverlayEntry(
+    builder: (context) => SignalBuilder(
+      builder: (context) => userState.signIn.value is SignedIn
+          ? const Interface()
+          : const SignInScreen(),
+    ),
+  );
+
+  @override
+  void dispose() {
+    _screen
+      ..remove()
+      ..dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => WidgetsApp(
+    title: 'GitDash',
+    color: const Color(0xFF16A34A),
+    debugShowCheckedModeBanner: false,
+    builder: (context, _) => SignalBuilder(
+      builder: (context) => gitdashScope(
+        brightness: preferences.brightness(
+          MediaQuery.platformBrightnessOf(context),
+        ),
+        child: Builder(
+          builder: (context) => DefaultTextStyle(
+            style: TextStyle(
+              fontFamily: fontSans,
+              fontSize: 14,
+              color: GD.foreground.resolve(context),
+            ),
+            child: Overlay(initialEntries: [_screen]),
+          ),
+        ),
+      ),
+    ),
+  );
+}

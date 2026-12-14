@@ -1,61 +1,30 @@
-import 'package:flutter/material.dart';
-import 'package:mix/mix.dart';
-import 'package:signals/signals_flutter.dart';
+import 'package:flutter/widgets.dart';
+import 'package:window_manager/window_manager.dart';
 
-final counter = signal(0);
+import 'app.dart';
+import 'tray.dart';
 
-void main() {
-  runApp(const MyApp());
-}
-
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
-
-  // This widget is the root of your application.
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(colorScheme: .fromSeed(seedColor: Colors.deepPurple)),
-      home: const HomePage(),
-    );
-  }
-}
-
-class HomePage extends SignalWidget {
-  const HomePage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        title: Text("Clicker Test"),
-      ),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: .center,
-          children: [
-            PressableBox(
-              onPress: () => counter.value++,
-              child: RowBox(
-                style: FlexBoxStyler()
-                    .mainAxisSize(.min)
-                    .spacing(4)
-                    .padding(.symmetric(horizontal: 24, vertical: 12))
-                    .color(Colors.indigo)
-                    .borderRadius(.circular(12)),
-                children: [
-                  StyledText(
-                    "Count: ${counter.value}",
-                    style: TextStyler().color(Colors.white).fontSize(18),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await windowManager.ensureInitialized();
+  // No system title bar: the sidebar and the page reach the window's top
+  // edge, each with a strip of its own for the traffic lights and for
+  // dragging the window.
+  const options = WindowOptions(
+    title: 'GitDash',
+    size: Size(1280, 800),
+    minimumSize: Size(800, 500),
+    titleBarStyle: TitleBarStyle.hidden,
+  );
+  windowManager.waitUntilReadyToShow(options, () async {
+    // Opens maximized: filling the screen beside the menu bar and the Dock.
+    await windowManager.maximize();
+    await windowManager.show();
+    await windowManager.focus();
+  });
+  await windowManager.setPreventClose(true);
+  windowManager.addListener(HideOnClose());
+  setUpTray();
+  connectGitHub();
+  runApp(const GitDashApp());
 }

@@ -1,17 +1,43 @@
-# gitdash
+# GitDash
 
-A new Flutter project.
+Your GitHub Projects as boards, on macOS. Each repository you add gets a
+GitHub Project ("{name} - GitDash") whose Status columns GitDash shows as a
+board you can drag cards across. GitDash talks to GitHub directly; your token
+stays in your Keychain.
 
-## Getting Started
+Built with Flutter, [Mix](https://pub.dev/packages/mix) and
+[Remix](https://pub.dev/packages/remix) for the interface,
+[Signals](https://pub.dev/packages/signals) for state, and
+[window_manager](https://pub.dev/packages/window_manager) and
+[tray_manager](https://pub.dev/packages/tray_manager) for the window and the
+menu bar icon. The design lives in Figma.
 
-This project is a starting point for a Flutter application.
+## Run
 
-A few resources to get you started if this is your first Flutter project:
+```bash
+flutter run -d macos
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## Layout
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+- `lib/github/`: GitHub's GraphQL API, device-flow sign-in, and the native
+  bridge (Keychain, links, appearance) in `macos/Runner/MainFlutterWindow.swift`.
+- `lib/state/`: the app's state as signals (sign-in, repositories, issues,
+  the issue view, search, navigation, preferences), saved to
+  `~/Library/Containers/io.github.imavafe.gitdash/…/gitdash.json`.
+- `lib/theme/`: Tailwind tokens and GitDash's colors, as a `MixScope`.
+- `lib/ui/`: the interface, one file per Figma component.
+
+## Tools
+
+```bash
+SCREENSHOTS=1 flutter test test/tool/screenshots_test.dart
+```
+
+Renders 1920×1080 screenshots with sample data into `build/screenshots/`.
+
+```bash
+RENDER_TRAY_ICON=1 flutter test test/tool/render_tray_icon_test.dart
+```
+
+Redraws `assets/tray_icon.png` from the icon set.
