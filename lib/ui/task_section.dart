@@ -61,9 +61,8 @@ class TaskSection extends StatelessWidget {
                     padding: const EdgeInsets.only(top: 4, bottom: 32),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 6,
                       children: [
-                        DropLine(status: name, after: null),
+                        DropLine(status: name, after: null, height: 0),
                         for (final issue in items) ...[
                           IssueTask(
                             issue,
@@ -106,19 +105,25 @@ class SectionTitle extends StatelessWidget {
 }
 
 /// The green line where a dragged card would land: in `status`, after the
-/// card `after` (null: above the first). It takes no room: its negative
-/// margins cancel its height and the list's gap it adds (Tailwind's
-/// `-my-1`).
+/// card `after` (null: above the first). It is the gap between two cards
+/// (`height`, Figma's 6), the line drawn in its middle.
 class DropLine extends StatelessWidget {
-  const DropLine({super.key, required this.status, required this.after});
+  const DropLine({
+    super.key,
+    required this.status,
+    required this.after,
+    this.height = 6,
+  });
 
   final String status;
   final IssueId? after;
+  final double height;
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 0,
+    height: height,
     child: OverflowBox(
+      minHeight: 2,
       maxHeight: 2,
       child: SignalBuilder(
         builder: (context) {

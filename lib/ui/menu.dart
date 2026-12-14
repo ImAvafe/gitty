@@ -93,11 +93,36 @@ class Menu extends StatelessWidget {
   );
 }
 
-class _Panel extends StatelessWidget {
+class _Panel extends StatefulWidget {
   const _Panel({required this.controller, required this.entries});
 
   final MenuController controller;
   final List<MenuEntry> entries;
+
+  @override
+  State<_Panel> createState() => _PanelState();
+}
+
+class _PanelState extends State<_Panel> {
+  // A click in another app or window doesn't reach Flutter's tap regions:
+  // the menu closes when GitDash's window stops being the active one, as
+  // native menus do.
+  late final AppLifecycleListener _lifecycle;
+
+  MenuController get controller => widget.controller;
+  List<MenuEntry> get entries => widget.entries;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onInactive: controller.close);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => CallbackShortcuts(
@@ -141,6 +166,7 @@ class _Panel extends StatelessWidget {
   Widget _item(MenuItem item) {
     final tint = item.destructive ? GD.destructive : GD.mutedForeground;
     return PressableBox(
+      mouseCursor: buttonCursor,
       onPress: () {
         controller.close();
         item.onSelect();
@@ -153,10 +179,12 @@ class _Panel extends StatelessWidget {
       child: Row(
         spacing: 8,
         children: [
+          // Larger than Figma's 16: these icons, drawn on a 24px grid,
+          // fill less of their box than Figma's do.
           if (item.icon case final icon?)
-            GitIcon(icon, size: 16, color: tint)
+            GitIcon(icon, size: 20, color: tint)
           else
-            const SizedBox(width: 16),
+            const SizedBox(width: 20),
           Expanded(
             child: Label(
               item.label,

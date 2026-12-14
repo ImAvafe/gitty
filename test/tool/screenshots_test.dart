@@ -26,7 +26,7 @@ final _skip = !Platform.environment.containsKey('SCREENSHOTS');
 
 Future<void> _loadFonts() async {
   for (final (family, files) in [
-    ('MonaSans', ['Regular', 'Medium', 'SemiBold', 'Bold']),
+    ('MonaSans', ['Regular', 'Medium']),
     ('RobotoMono', ['Regular', 'Medium']),
   ]) {
     final loader = FontLoader(family);
@@ -195,6 +195,12 @@ void main() {
     _seed();
     await tester.pump();
     await _shot(tester, '3-board');
+
+    await tester.tap(find.text('ImAvafe').first);
+    await tester.pump();
+    await _shot(tester, '3b-profile-menu');
+    await tester.tapAt(const Offset(1500, 900));
+    await tester.pump();
 
     navigation.selected.value = const AssignedNav();
     await tester.pump();

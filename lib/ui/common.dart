@@ -67,6 +67,7 @@ class IconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => PressableBox(
+    mouseCursor: buttonCursor,
     onPress: onPress,
     style: BoxStyler()
         .padding(.all(padding))
@@ -121,6 +122,7 @@ class Button extends StatelessWidget {
         ? (GD.primary, GD.primaryHover, GD.primaryForeground)
         : (GD.secondary, GD.secondaryHover, GD.foreground);
     final button = RemixButton(
+      mouseCursor: buttonCursor,
       label: this.label,
       enabled: enabled,
       onPressed: onPress,

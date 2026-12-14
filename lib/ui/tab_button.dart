@@ -51,6 +51,7 @@ class _TabButtonState extends State<TabButton> {
         child: GestureDetector(
           onSecondaryTapUp: (_) => _openMenu(),
           child: PressableBox(
+            mouseCursor: buttonCursor,
             onPress: () => switch (target) {
               // Search opens the search modal; it is not a page.
               SearchNav() => search.show(),

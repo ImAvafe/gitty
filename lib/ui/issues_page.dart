@@ -81,6 +81,7 @@ class _ProjectGone extends StatelessWidget {
             align: TextAlign.center,
           ),
           PressableBox(
+            mouseCursor: buttonCursor,
             onPress: () => repositories.remove(repo),
             style: BoxStyler()
                 .padding(

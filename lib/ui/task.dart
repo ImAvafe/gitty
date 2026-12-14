@@ -370,6 +370,7 @@ class _TaskRowState extends State<TaskRow> {
         // A right click opens its menu too.
         onSecondaryTapUp: (_) => _menu.open(),
         child: PressableBox(
+          mouseCursor: buttonCursor,
           onPress: _press,
           style: _look(selected).alignment(.centerLeft),
           child: Row(
@@ -575,7 +576,7 @@ class StatusCircle extends StatelessWidget {
       // Its own press: the task doesn't open.
       onTap: onPress,
       dragStartBehavior: DragStartBehavior.down,
-      child: MouseRegion(cursor: SystemMouseCursors.click, child: circle),
+      child: circle,
     );
   }
 }

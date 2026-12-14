@@ -192,8 +192,16 @@ TextStyler text(
     .fontWeight(weight)
     .color(color());
 
-const medium = FontWeight.w500;
-const semibold = FontWeight.w600;
+/// Figma's weights, each drawn a step lighter. Flutter's text on macOS
+/// comes out heavier than the same font in Figma and in native apps (see
+/// flutter/flutter#67034), so Figma's Medium is drawn with Mona Sans
+/// Regular and its SemiBold with Medium, which match it on screen.
+const medium = FontWeight.w400;
+const semibold = FontWeight.w500;
 
 /// Tailwind's `shadow-lg`, as a decoration to merge into a box's.
 final shadowLg = BoxDecorationMix.create(boxShadow: TwShadow.lg.mix());
+
+/// The cursor over buttons: the arrow, as over native macOS buttons, not
+/// the web's pointing hand.
+const MouseCursor buttonCursor = MouseCursor.defer;

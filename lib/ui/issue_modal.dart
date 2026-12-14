@@ -261,7 +261,11 @@ class _HeaderState extends State<_Header> {
             ],
             child: _SmallButton(Icons.more, onPress: _menu.open),
           ),
-          _SmallButton(Icons.dismiss, onPress: _close),
+          _SmallButton(
+            Icons.dismiss,
+            key: const ValueKey('issue-close'),
+            onPress: _close,
+          ),
         ],
       ),
     );
@@ -487,6 +491,7 @@ class _SubIssuesState extends State<_SubIssues> {
               child: _Muted(subs.isEmpty ? '' : '$done of ${subs.length} done'),
             ),
             PressableBox(
+              mouseCursor: buttonCursor,
               onPress: () => setState(() => _adding = true),
               style: BoxStyler()
                   .padding(.only(left: 6, right: 8, top: 4, bottom: 4))
@@ -901,6 +906,7 @@ class _StatusPickerState extends State<_StatusPicker> {
       controller: _menu,
       entries: _entries,
       child: PressableBox(
+        mouseCursor: buttonCursor,
         onPress: _menu.open,
         style: BoxStyler()
             .padding(
@@ -1016,6 +1022,7 @@ class _AssigneesState extends State<_Assignees> {
           controller: _menu,
           entries: _entries,
           child: PressableBox(
+            mouseCursor: buttonCursor,
             onPress: () {
               issueView.loadAssignable();
               _menu.open();
@@ -1106,7 +1113,7 @@ class _Note extends StatelessWidget {
 }
 
 class _SmallButton extends StatelessWidget {
-  const _SmallButton(this.icon, {required this.onPress});
+  const _SmallButton(this.icon, {super.key, required this.onPress});
 
   final Icons icon;
   final VoidCallback onPress;

@@ -330,6 +330,7 @@ class _Row extends SignalWidget {
       status = null;
     }
     return PressableBox(
+      mouseCursor: buttonCursor,
       onPress: onPress,
       style: BoxStyler()
           .padding(

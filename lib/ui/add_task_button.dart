@@ -63,6 +63,7 @@ class _AddTaskButtonState extends State<AddTaskButton> {
   Widget build(BuildContext context) {
     if (!_editing) {
       return PressableBox(
+        mouseCursor: buttonCursor,
         onPress: () => setState(() => _editing = true),
         style: _row.onHovered(.color(GD.accent())),
         child: const Row(

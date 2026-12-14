@@ -28,6 +28,7 @@ class _ProfileState extends State<Profile> {
     controller: _menu,
     entries: _profileMenu,
     child: PressableBox(
+      mouseCursor: buttonCursor,
       onPress: _menu.open,
       style: BoxStyler()
           .padding(

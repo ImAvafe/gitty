@@ -74,10 +74,6 @@ flutter:
         - asset: assets/fonts/MonaSans-Regular.ttf
         - asset: assets/fonts/MonaSans-Medium.ttf
           weight: 500
-        - asset: assets/fonts/MonaSans-SemiBold.ttf
-          weight: 600
-        - asset: assets/fonts/MonaSans-Bold.ttf
-          weight: 700
     - family: RobotoMono
       fonts:
         - asset: assets/fonts/RobotoMono-Regular.ttf

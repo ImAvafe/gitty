@@ -167,6 +167,7 @@ class _Result extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => PressableBox(
+    mouseCursor: buttonCursor,
     onPress: () => search.choose(result),
     style: BoxStyler()
         .padding(
