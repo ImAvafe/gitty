@@ -1,8 +1,6 @@
 /// The search modal: whether it is open, its query and what matches it.
 library;
 
-import 'dart:developer' as developer;
-
 import 'package:signals/signals_flutter.dart';
 
 import 'docs.dart';
@@ -38,10 +36,11 @@ class IssueResult extends SearchResult {
 }
 
 class DocResult extends SearchResult {
-  const DocResult(this.path, this.title);
+  const DocResult(this.doc);
 
-  final String path;
-  final String title;
+  final Doc doc;
+
+  String get title => doc.title;
 }
 
 /// What matches a query, by section: its sections in order, with their
@@ -127,7 +126,7 @@ class Search {
               in docs.list.value
                   .where((d) => matches(d.title))
                   .take(_maxPerSection))
-            DocResult(d.path, d.title),
+            DocResult(d),
         ],
       ),
     ];
@@ -139,9 +138,9 @@ class Search {
     switch (result) {
       case RepositoryResult(id: final repo) || IssueResult(:final repo):
         navigation.selected.value = RepositoryNav(repo);
-      // There is no doc view yet.
-      case DocResult(:final path):
-        developer.log('open doc $path', name: 'gitdash');
+      case DocResult(:final doc):
+        navigation.selected.value = RepositoryNav(doc.repo);
+        docs.open(doc);
     }
     close();
   }

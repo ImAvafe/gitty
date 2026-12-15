@@ -30,6 +30,15 @@ class HttpReply {
   bool get ok => status >= 200 && status < 300;
 }
 
+/// GETs `url` with `headers`.
+Future<HttpReply> get(String url, Map<String, String> headers) async {
+  final request = await _client.getUrl(Uri.parse(url));
+  headers.forEach(request.headers.set);
+  final response = await request.close();
+  final text = await response.transform(utf8.decoder).join();
+  return HttpReply(response.statusCode, text);
+}
+
 /// POSTs `body` to `url` with `headers`, using `dart:io` so GitDash needs no
 /// HTTP package.
 Future<HttpReply> post(

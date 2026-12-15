@@ -181,8 +181,7 @@ class _Result extends StatelessWidget {
         GitIcon(switch (result) {
           RepositoryResult() => Icons.book,
           IssueResult() => Icons.dot,
-          // A placeholder until docs get their own icon.
-          DocResult() => Icons.book,
+          DocResult() => Icons.document,
         }),
         Expanded(child: Label(result.label, weight: medium, maxLines: 1)),
       ],

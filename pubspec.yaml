@@ -46,6 +46,7 @@ dependencies:
       url: https://github.com/AppFlowy-IO/appflowy-editor.git
       ref: cabdd2819d
   fluentui_system_icons: ^1.1.273
+  gpt_markdown: ^1.4.2
 
 dev_dependencies:
   flutter_test:

@@ -131,6 +131,31 @@ enum Icons {
     20: FluentIcons.chevron_left_20_regular,
     24: FluentIcons.chevron_left_24_regular,
   }),
+  panelRight({
+    16: FluentIcons.panel_right_16_regular,
+    20: FluentIcons.panel_right_20_regular,
+    24: FluentIcons.panel_right_24_regular,
+  }),
+  eye({
+    16: FluentIcons.eye_16_regular,
+    20: FluentIcons.eye_20_regular,
+    24: FluentIcons.eye_24_regular,
+  }),
+  folder({
+    16: FluentIcons.folder_16_regular,
+    20: FluentIcons.folder_20_regular,
+    24: FluentIcons.folder_24_regular,
+  }),
+  folderOpen({
+    16: FluentIcons.folder_open_16_regular,
+    20: FluentIcons.folder_open_20_regular,
+    24: FluentIcons.folder_open_24_regular,
+  }),
+  document({
+    16: FluentIcons.document_16_regular,
+    20: FluentIcons.document_20_regular,
+    24: FluentIcons.document_24_regular,
+  }),
   chevronUpDown({
     16: FluentIcons.chevron_up_down_16_regular,
     20: FluentIcons.chevron_up_down_20_regular,

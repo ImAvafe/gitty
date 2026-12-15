@@ -1,17 +1,22 @@
 /// Figma "Page" (Flutter has a `Page` of its own): the selected view's title, then its issues: a repository's
 /// board ([IssuesPage]) or the Assigned list. The Assigned list scrolls
 /// under the title; a board doesn't, its columns scroll their own cards.
+/// A doc opened from the docs sidebar shows in place of its repository's
+/// board ([DocPage]), its name for the title, with a button back to the
+/// board, the rendered/source toggle and Save.
 library;
 
 import 'package:flutter/widgets.dart';
 import 'package:mix/mix.dart';
 import 'package:signals/signals_flutter.dart';
 
+import '../state/docs.dart';
 import '../state/issues.dart';
 import '../state/navigation.dart';
 import '../state/repositories.dart';
 import '../theme/gitdash_theme.dart';
 import 'common.dart';
+import 'doc_page.dart';
 import 'icon.dart';
 import 'issues_page.dart';
 import 'task_section_list.dart';
@@ -22,6 +27,7 @@ class MainPage extends SignalWidget {
   @override
   Widget build(BuildContext context) {
     final nav = navigation.selected.value;
+    final doc = docs.shown();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -45,15 +51,40 @@ class MainPage extends SignalWidget {
                           Icons.sidebar,
                           onPress: () => navigation.sidebarOpen.value = true,
                         ),
+                      if (doc != null)
+                        IconButton(Icons.chevronLeft, onPress: docs.close),
                       Expanded(
                         child: Label(
-                          nav.title,
+                          doc?.doc.name ?? nav.title,
                           size: TwText.xl,
                           weight: semibold,
                           height: 32,
                           maxLines: 1,
                         ),
                       ),
+                      if (doc != null) ...[
+                        if (docs.saving.value)
+                          const Label(
+                            'Committing...',
+                            color: GD.mutedForeground,
+                          )
+                        else if (docs.dirty.value)
+                          const Label('Unsaved', color: GD.mutedForeground),
+                        IconButton(
+                          docs.editing.value ? Icons.eye : Icons.edit,
+                          onPress: docs.toggleEditing,
+                        ),
+                        Button(
+                          'Save',
+                          enabled: docs.dirty.value && !docs.saving.value,
+                          onPress: docs.requestSave,
+                        ),
+                      ],
+                      if (nav.repository != null && !docs.sidebarOpen.value)
+                        IconButton(
+                          Icons.panelRight,
+                          onPress: () => docs.sidebarOpen.value = true,
+                        ),
                     ],
                   ),
                 ),
@@ -63,22 +94,30 @@ class MainPage extends SignalWidget {
                     child: _ErrorBanner(error),
                   ),
                 Expanded(
-                  child: switch (nav) {
-                    AssignedNav() => SingleChildScrollView(
-                      padding: const EdgeInsets.only(right: 32, bottom: 32),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final (repo, items) in issues.assigned())
-                            TaskSectionList(name: repo, items: items),
-                        ],
-                      ),
-                    ),
-                    _ => switch (nav.repository) {
-                      final repo? => IssuesPage(repo, key: ValueKey(repo)),
-                      null => const SizedBox.shrink(),
-                    },
-                  },
+                  child: doc != null
+                      ? const DocPage()
+                      : switch (nav) {
+                          AssignedNav() => SingleChildScrollView(
+                            padding: const EdgeInsets.only(
+                              right: 32,
+                              bottom: 32,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (final (repo, items) in issues.assigned())
+                                  TaskSectionList(name: repo, items: items),
+                              ],
+                            ),
+                          ),
+                          _ => switch (nav.repository) {
+                            final repo? => IssuesPage(
+                              repo,
+                              key: ValueKey(repo),
+                            ),
+                            null => const SizedBox.shrink(),
+                          },
+                        },
                 ),
               ],
             ),

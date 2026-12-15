@@ -15,6 +15,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gitdash/app.dart';
 import 'package:gitdash/github/api.dart';
 import 'package:gitdash/github/details.dart';
+import 'package:gitdash/github/docs.dart';
+import 'package:gitdash/state/docs.dart';
 import 'package:gitdash/state/issue_view.dart';
 import 'package:gitdash/state/issues.dart';
 import 'package:gitdash/state/navigation.dart';
@@ -265,6 +267,45 @@ void main() {
     await tester.pump();
     await _shot(tester, '7b-confirm-delete');
     confirmation.value = null;
+
+    final gitdash = RepoId.of('ImAvafe/gitdash');
+    docs.trees.value = {
+      gitdash: const DocsLoaded(
+        DocsTree(
+          branch: 'main',
+          paths: [
+            'CONTRIBUTING.md',
+            'README.md',
+            'docs/architecture.md',
+            'docs/design/sidebar.md',
+            'docs/releasing.md',
+          ],
+        ),
+      ),
+    };
+    await tester.pump();
+    await tester.tap(find.text('docs'));
+    await tester.pump();
+    const source =
+        '# Architecture\n\nGitDash talks to **GitHub** directly: no server '
+        'of its own.\n\n## State\n\n- `state/` holds signals\n- `ui/` '
+        'draws them\n\n> Keep GitHub the source of truth.\n';
+    docs.opened.value =
+        OpenDoc(Doc(repo: gitdash, path: 'docs/architecture.md'))
+          ..branch = 'main'
+          ..saved = source
+          ..headOid = 'abc'
+          ..source = TextEditingController(text: source);
+    docs.dirty.value = true;
+    await tester.pump();
+    await _shot(tester, '9-doc');
+    docs.requestSave();
+    await tester.pump();
+    await _shot(tester, '9b-commit');
+    docs.cancelCommit();
+    docs.dirty.value = false;
+    docs.opened.value = null;
+    await tester.pump();
 
     preferences.appearance.value = Appearance.dark;
     await tester.pump();
