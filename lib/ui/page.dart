@@ -107,7 +107,7 @@ class _ErrorBanner extends StatelessWidget {
     child: Row(
       spacing: 12,
       children: [
-        Expanded(child: Label(message, size: TwText.base)),
+        Expanded(child: Label(message, size: baseText)),
         IconButton(
           Icons.dismiss,
           onPress: () => repositories.error.value = null,

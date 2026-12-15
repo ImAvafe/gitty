@@ -430,7 +430,9 @@ class IssueView {
     final issue = card == null ? null : issues.find(card);
     if (issue != null) {
       final isDone = StatusKind.of(issue.status) == StatusKind.done;
-      if (isDone != closed) issues.toggleDone(issue.id);
+      if (isDone != closed) {
+        issues.withoutHistory(() => issues.toggleDone(issue.id));
+      }
     }
     _send(
       'change the sub-issue',

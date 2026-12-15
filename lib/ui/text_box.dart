@@ -58,7 +58,8 @@ BoxStyler textBoxFrame({bool focused = false}) => BoxStyler()
 
 /// A text box editing `editor`'s Markdown, showing `hint` while empty, with
 /// `buttons` at its bottom right while `showButtons`; at least `minHeight`
-/// tall. `onChanged` runs after each edit.
+/// tall. `onChanged` runs after each edit; Shift-Return runs `onSubmit`
+/// (its main button's action), as Return makes a new line.
 class TextBox extends StatefulWidget {
   const TextBox({
     super.key,
@@ -69,6 +70,7 @@ class TextBox extends StatefulWidget {
     this.minHeight = 44,
     this.autofocus = false,
     this.onChanged,
+    this.onSubmit,
   });
 
   final EditorState editor;
@@ -78,6 +80,7 @@ class TextBox extends StatefulWidget {
   final double minHeight;
   final bool autofocus;
   final VoidCallback? onChanged;
+  final VoidCallback? onSubmit;
 
   @override
   State<TextBox> createState() => _TextBoxState();
@@ -136,6 +139,7 @@ class _TextBoxState extends State<TextBox> {
             hint: widget.hint,
             autofocus: widget.autofocus,
             focusNode: _focus,
+            onSubmit: widget.onSubmit,
             // Less the box's `py-2.5` and border.
             minHeight: widget.minHeight - 22,
           ),
@@ -151,7 +155,7 @@ class _TextBoxState extends State<TextBox> {
   );
 }
 
-/// appflowy_editor in GitDash's type: `text-base` in Mona Sans, headings a
+/// appflowy_editor in GitDash's type: [baseText] in Mona Sans, headings a
 /// step up the scale each, code in mono on `muted`, the theme's caret and
 /// selection. `hint` shows while the document is empty.
 ///
@@ -168,6 +172,7 @@ class RichEditor extends StatefulWidget {
     this.editable = true,
     this.focusNode,
     this.minHeight = 24,
+    this.onSubmit,
   });
 
   final EditorState editor;
@@ -176,6 +181,9 @@ class RichEditor extends StatefulWidget {
   final bool editable;
   final FocusNode? focusNode;
   final double minHeight;
+
+  /// Run by Shift-Return, which otherwise breaks the line in its block.
+  final VoidCallback? onSubmit;
 
   @override
   State<RichEditor> createState() => _RichEditorState();
@@ -237,7 +245,7 @@ class _RichEditorState extends State<RichEditor> {
     );
     final block = standardBlockComponentConfiguration.copyWith(
       padding: (_) => const EdgeInsets.symmetric(vertical: 2),
-      placeholderTextStyle: (_, {textSpan}) => style(16).copyWith(color: muted),
+      placeholderTextStyle: (_, {textSpan}) => style(14).copyWith(color: muted),
     );
     return SizedBox(
       key: _box,
@@ -249,6 +257,19 @@ class _RichEditorState extends State<RichEditor> {
         focusNode: widget.focusNode,
         shrinkWrap: true,
         footer: SizedBox(key: _end, height: 0),
+        commandShortcutEvents: [
+          if (widget.onSubmit case final submit?)
+            CommandShortcutEvent(
+              key: 'submit',
+              command: 'shift+enter',
+              getDescription: () => 'Submit',
+              handler: (_) {
+                submit();
+                return KeyEventResult.handled;
+              },
+            ),
+          ...standardCommandShortcutEvents,
+        ],
         blockComponentBuilders: {
           ...standardBlockComponentBuilderMap,
           ParagraphBlockKeys.type: ParagraphBlockComponentBuilder(
@@ -266,7 +287,7 @@ class _RichEditorState extends State<RichEditor> {
             textStyleBuilder: (level) => switch (level) {
               1 => style(20, semibold),
               2 => style(18, semibold),
-              _ => style(16, semibold),
+              _ => style(14, semibold),
             },
           ),
           BulletedListBlockKeys.type: BulletedListBlockComponentBuilder(
@@ -281,7 +302,7 @@ class _RichEditorState extends State<RichEditor> {
           QuoteBlockKeys.type: QuoteBlockComponentBuilder(
             configuration: block.copyWith(
               placeholderText: (_) => '',
-              textStyle: (_, {textSpan}) => style(16).copyWith(color: muted),
+              textStyle: (_, {textSpan}) => style(14).copyWith(color: muted),
             ),
           ),
         },
@@ -290,8 +311,9 @@ class _RichEditorState extends State<RichEditor> {
           cursorColor: GD.caret.resolve(context),
           selectionColor: GD.selection.resolve(context),
           textStyleConfiguration: TextStyleConfiguration(
-            text: style(16),
-            lineHeight: 1.5,
+            text: style(14),
+            // `text-sm`'s 20px lines.
+            lineHeight: 20 / 14,
             bold: const TextStyle(fontWeight: semibold),
             href: TextStyle(
               color: foreground,
@@ -299,7 +321,7 @@ class _RichEditorState extends State<RichEditor> {
             ),
             code: TextStyle(
               fontFamily: fontMono,
-              fontSize: 14,
+              fontSize: 12,
               color: foreground,
               backgroundColor: GD.muted.resolve(context),
             ),
@@ -310,7 +332,7 @@ class _RichEditorState extends State<RichEditor> {
   }
 }
 
-/// Markdown, drawn read-only in the app's text (`text-base`), its headings
+/// Markdown, drawn read-only in the app's text ([baseText]), its headings
 /// a step up the scale each, code in mono on `muted`; its links open in the
 /// browser.
 class MarkdownView extends StatelessWidget {
@@ -335,7 +357,7 @@ class MarkdownView extends StatelessWidget {
           fontWeight: weight,
           color: foreground,
         );
-    final body = style(16, 24);
+    final body = style(14, 20);
     return MarkdownBody(
       data: source.replaceAll(_comments, '').trim(),
       onTapLink: (_, href, _) {
@@ -346,10 +368,10 @@ class MarkdownView extends StatelessWidget {
         a: body.copyWith(decoration: TextDecoration.underline),
         h1: style(20, 28, semibold),
         h2: style(18, 28, semibold),
-        h3: style(16, 24, semibold),
-        h4: style(16, 24, semibold),
-        h5: style(16, 24, semibold),
-        h6: style(16, 24, semibold),
+        h3: style(14, 20, semibold),
+        h4: style(14, 20, semibold),
+        h5: style(14, 20, semibold),
+        h6: style(14, 20, semibold),
         h1Padding: const EdgeInsets.only(top: 8),
         h2Padding: const EdgeInsets.only(top: 8),
         h3Padding: const EdgeInsets.only(top: 8),
@@ -377,7 +399,7 @@ class MarkdownView extends StatelessWidget {
         horizontalRuleDecoration: BoxDecoration(
           border: Border(top: BorderSide(color: border)),
         ),
-        tableHead: style(16, 24, semibold),
+        tableHead: style(14, 20, semibold),
         tableBody: body,
         tableBorder: TableBorder.all(color: border),
         tableCellsPadding: const EdgeInsets.symmetric(

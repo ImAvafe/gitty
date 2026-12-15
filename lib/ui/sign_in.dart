@@ -58,14 +58,14 @@ class _Heading extends StatelessWidget {
       if (eyebrow case final eyebrow?)
         Label(
           eyebrow,
-          size: TwText.base,
+          size: baseText,
           weight: semibold,
           color: GD.mutedForeground,
         ),
       Label(title, size: TwText.xl, weight: semibold),
       Label(
         body,
-        size: TwText.base,
+        size: baseText,
         weight: medium,
         color: GD.mutedForeground,
         align: TextAlign.center,
@@ -89,7 +89,7 @@ Widget _primary(
   enabled: enabled,
   horizontal: 16,
   vertical: 10,
-  size: TwText.base,
+  size: baseText,
 );
 
 /// Figma "Button / secondary" (`compact`: `px-3 py-1.5`).
@@ -100,7 +100,7 @@ Widget _secondary(String label, VoidCallback onPress, {bool compact = false}) =>
       variant: ButtonVariant.secondary,
       horizontal: compact ? 12 : 16,
       vertical: compact ? 6 : 10,
-      size: TwText.base,
+      size: baseText,
     );
 
 /// Figma "SignIn / Welcome".

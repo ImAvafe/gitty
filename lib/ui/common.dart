@@ -77,8 +77,8 @@ class IconButton extends StatelessWidget {
   );
 }
 
-/// Figma "Button"'s `variant`.
-enum ButtonVariant { primary, secondary }
+/// Figma "Button"'s `variant`, and `destructive` (red: it deletes).
+enum ButtonVariant { primary, secondary, destructive }
 
 /// Figma "Button": `label` in `text-sm` semibold, `px-3 py-1.5`, primary
 /// (filled with the theme's primary color) or secondary (gray). Faded and
@@ -117,10 +117,23 @@ class Button extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final primary = variant == ButtonVariant.primary;
-    final (fill, hover, label) = primary
-        ? (GD.primary, GD.primaryHover, GD.primaryForeground)
-        : (GD.secondary, GD.secondaryHover, GD.foreground);
+    final (fill, hover, label) = switch (variant) {
+      ButtonVariant.primary => (
+        GD.primary,
+        GD.primaryHover,
+        GD.primaryForeground,
+      ),
+      ButtonVariant.secondary => (
+        GD.secondary,
+        GD.secondaryHover,
+        GD.foreground,
+      ),
+      ButtonVariant.destructive => (
+        GD.destructive,
+        GD.destructive,
+        GD.destructiveForeground,
+      ),
+    };
     final button = RemixButton(
       mouseCursor: buttonCursor,
       label: this.label,
@@ -149,7 +162,9 @@ class Button extends StatelessWidget {
 }
 
 /// GitDash's text field (Remix's), in Mona Sans with the theme's caret and
-/// selection colors. `onEscape` runs when Escape is pressed in it.
+/// selection colors. Return runs `onSubmitted` when it has one (a field
+/// of several lines without one takes Return for a new line). `onEscape`
+/// runs when Escape is pressed in it.
 class GitTextField extends StatelessWidget {
   const GitTextField({
     super.key,
@@ -160,7 +175,7 @@ class GitTextField extends StatelessWidget {
     this.onChanged,
     this.onSubmitted,
     this.onEscape,
-    this.size = TwText.base,
+    this.size = baseText,
     this.weight = FontWeight.w400,
     this.maxLines = 1,
     this.minLines,
@@ -192,7 +207,12 @@ class GitTextField extends StatelessWidget {
         enableSuggestions: false,
         maxLines: maxLines,
         minLines: minLines,
-        keyboardType: maxLines == 1 ? null : TextInputType.multiline,
+        // A field that submits takes Return for it, even when its text
+        // wraps over several lines; others take it for a new line.
+        keyboardType: maxLines == 1 || onSubmitted != null
+            ? null
+            : TextInputType.multiline,
+        textInputAction: onSubmitted != null ? TextInputAction.done : null,
         onChanged: onChanged,
         onSubmitted: onSubmitted,
         style: RemixTextFieldStyle(
@@ -225,7 +245,7 @@ class Label extends StatelessWidget {
   const Label(
     this.value, {
     super.key,
-    this.size = TwText.base,
+    this.size = baseText,
     this.weight = FontWeight.w400,
     this.color = GD.foreground,
     this.maxLines,

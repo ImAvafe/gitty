@@ -39,6 +39,7 @@ class Repository {
     required this.repositoryId,
     required this.projectId,
     required this.favorite,
+    this.label,
     this.statusField,
     this.statuses = const [],
   });
@@ -50,12 +51,20 @@ class Repository {
     repositoryId: saved.repositoryId,
     projectId: saved.projectId,
     favorite: saved.favorite,
+    label: saved.label,
   );
 
   final RepoId id;
 
-  /// Its name, without the owner: what the sidebar shows.
+  /// Its name on GitHub, without the owner.
   final String name;
+
+  /// The name it was given in GitDash, if it was renamed.
+  final String? label;
+
+  /// What the sidebar, its page and the Assigned list call it: its label,
+  /// else its name.
+  String get title => label ?? name;
 
   /// `owner/name`.
   final String nameWithOwner;
@@ -79,6 +88,7 @@ class Repository {
     repositoryId: repositoryId,
     projectId: projectId,
     favorite: favorite,
+    label: label,
   );
 
   /// The Status option named `status`, if there is one.
@@ -87,6 +97,7 @@ class Repository {
 
   Repository copyWith({
     bool? favorite,
+    String? Function()? label,
     String? Function()? projectId,
     String? statusField,
     List<api.StatusOption>? statuses,
@@ -97,6 +108,7 @@ class Repository {
     repositoryId: repositoryId,
     projectId: projectId != null ? projectId() : this.projectId,
     favorite: favorite ?? this.favorite,
+    label: label != null ? label() : this.label,
     statusField: statusField ?? this.statusField,
     statuses: statuses ?? this.statuses,
   );
@@ -139,8 +151,9 @@ class Repositories {
   Repository? _peek(RepoId id) =>
       list.peek().where((r) => r.id == id).firstOrNull;
 
-  /// Its name, empty if there is no such repository.
-  String name(RepoId id) => find(id)?.name ?? '';
+  /// What GitDash calls it (its [Repository.title]), empty if there is no
+  /// such repository.
+  String name(RepoId id) => find(id)?.title ?? '';
 
   /// Whether `nameWithOwner` is added.
   bool isAdded(String nameWithOwner) =>
@@ -241,6 +254,27 @@ class Repositories {
     }
   }
 
+  /// Makes a private repository `name` on the user's GitHub account, then
+  /// adds it as [add] does.
+  Future<void> create(String name) async {
+    final t = token;
+    if (t == null || adding.peek() != null) return;
+    final login = userState.user.peek()?.login ?? '';
+    adding.value = '$login/$name';
+    error.value = null;
+    final api.RepositoryRef repository;
+    try {
+      repository = await api.createRepository(t, name);
+    } on GitHubError catch (e) {
+      adding.value = null;
+      fail('Could not create $name: $e');
+      return;
+    }
+    available.value = [repository, ...?available.peek()];
+    adding.value = null;
+    await add(repository);
+  }
+
   /// Removes a repository from GitDash (its GitHub Project stays).
   void remove(RepoId id) {
     batch(() {
@@ -253,6 +287,18 @@ class Repositories {
         navigation.selected.value = const AssignedNav();
       }
     });
+    _save();
+  }
+
+  /// Renames a repository in GitDash only (GitHub keeps its name): a blank
+  /// name, or its own, gives it its name back.
+  void rename(RepoId id, String title) {
+    final repo = _peek(id);
+    if (repo == null) return;
+    title = title.trim();
+    final label = title.isEmpty || title == repo.name ? null : title;
+    if (label == repo.label) return;
+    _update(id, (r) => r.copyWith(label: () => label));
     _save();
   }
 
@@ -304,7 +350,7 @@ class Repositories {
     } on GitHubError catch (e) {
       batch(() {
         loading.value = false;
-        fail('Could not load ${_peek(id)?.name ?? ''}: $e');
+        fail('Could not load ${_peek(id)?.title ?? ''}: $e');
       });
     }
   }

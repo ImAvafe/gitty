@@ -20,6 +20,7 @@ import '../state/repositories.dart';
 import '../state/user.dart';
 import '../theme/gitdash_theme.dart';
 import 'common.dart';
+import 'confirm_modal.dart';
 import 'drag.dart';
 import 'icon.dart';
 import 'menu.dart';
@@ -252,11 +253,18 @@ class _HeaderState extends State<_Header> {
             controller: _menu,
             alignEnd: true,
             entries: () => [
+              if (shown.url case final url?) ...[
+                MenuItem('Copy link', onSelect: () => copyLinks([url])),
+                const MenuSeparator(),
+              ],
               MenuItem(
                 'Delete',
                 icon: Icons.delete,
                 destructive: true,
-                onSelect: issueView.delete,
+                onSelect: () => confirm(
+                  title: 'Delete “${shown.title}”?',
+                  onConfirm: issueView.delete,
+                ),
               ),
             ],
             child: _SmallButton(Icons.more, onPress: _menu.open),
@@ -297,8 +305,10 @@ class _Main extends StatelessWidget {
   );
 }
 
-/// The status circle (marks it Done, or a Done one Todo) and the title,
-/// which turns into a field when pressed.
+/// The status circle (a sub-issue's marks it Done, or a Done one Todo) and
+/// the title,
+/// which turns into a field when pressed: its text wraps, and Return (or
+/// pressing elsewhere) saves it.
 class _Title extends StatefulWidget {
   const _Title(this.shown, {required this.canEdit});
 
@@ -335,7 +345,8 @@ class _TitleState extends State<_Title> {
   void _save() {
     if (!_editing) return;
     setState(() => _editing = false);
-    issueView.rename(_draft.text);
+    // A title is one line, however it was pasted.
+    issueView.rename(_draft.text.replaceAll(RegExp(r'\s*\n\s*'), ' '));
   }
 
   @override
@@ -346,7 +357,12 @@ class _TitleState extends State<_Title> {
       Padding(
         // Level with the title's first 28pt line.
         padding: const EdgeInsets.only(top: 2),
-        child: StatusCircle(widget.shown.kind, onPress: issueView.toggleDone),
+        // A board's issue changes Status from the details column; only a
+        // sub-issue (on no board) completes with a press.
+        child: StatusCircle(
+          widget.shown.kind,
+          onPress: widget.shown.card == null ? issueView.toggleDone : null,
+        ),
       ),
       Expanded(
         child: _editing
@@ -449,6 +465,9 @@ class _DescriptionState extends State<_Description> {
       hint: 'Add a description',
       minHeight: _descriptionHeight,
       showButtons: _dirty,
+      onSubmit: () {
+        if (_dirty) _save();
+      },
       onChanged: () {
         final dirty = markdownOf(_editor) != _saved;
         if (dirty != _dirty) setState(() => _dirty = dirty);
@@ -595,6 +614,7 @@ class _NewSubIssueState extends State<_NewSubIssue> {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
     child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 8,
       children: [
         const GitIcon(Icons.add, color: GD.mutedForeground),
@@ -604,8 +624,10 @@ class _NewSubIssueState extends State<_NewSubIssue> {
             focusNode: _focus,
             hint: 'Sub-issue title',
             autofocus: true,
+            // Wraps; Return still opens it.
+            maxLines: null,
             onSubmitted: (title) {
-              issueView.addSubIssue(title);
+              issueView.addSubIssue(title.replaceAll(RegExp(r'\s*\n\s*'), ' '));
               _draft.clear();
               _focus.requestFocus();
             },
@@ -703,19 +725,14 @@ class _CommentViewState extends State<_CommentView> {
                   hint: 'Comment',
                   autofocus: true,
                   minHeight: 96,
+                  onSubmit: () => _saveEdit(editor),
                   buttons: [
                     Button(
                       'Cancel',
                       variant: ButtonVariant.secondary,
                       onPress: () => setState(() => _editing = null),
                     ),
-                    Button(
-                      'Save',
-                      onPress: () {
-                        setState(() => _editing = null);
-                        issueView.editComment(c.id, markdownOf(editor));
-                      },
-                    ),
+                    Button('Save', onPress: () => _saveEdit(editor)),
                   ],
                 )
               else
@@ -725,6 +742,11 @@ class _CommentViewState extends State<_CommentView> {
         ),
       ],
     );
+  }
+
+  void _saveEdit(EditorState editor) {
+    setState(() => _editing = null);
+    issueView.editComment(widget.comment.id, markdownOf(editor));
   }
 
   List<MenuEntry> _entries() {
@@ -742,7 +764,10 @@ class _CommentViewState extends State<_CommentView> {
           'Delete',
           icon: Icons.delete,
           destructive: true,
-          onSelect: () => issueView.deleteComment(c.id),
+          onSelect: () => confirm(
+            title: 'Delete this comment?',
+            onConfirm: () => issueView.deleteComment(c.id),
+          ),
         ),
     ];
   }
@@ -787,6 +812,7 @@ class _ComposerState extends State<_Composer> {
           key: ObjectKey(_editor),
           editor: _editor,
           hint: 'Leave a comment',
+          onSubmit: _send,
           onChanged: () {
             final empty = markdownOf(_editor).isEmpty;
             if (empty != _empty) setState(() => _empty = empty);

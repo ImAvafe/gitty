@@ -97,7 +97,7 @@ class _SearchModalState extends State<SearchModal> {
             child: GitTextField(
               controller: _query,
               hint: 'Search...',
-              size: TwText.base,
+              size: baseText,
               weight: medium,
               autofocus: true,
               onChanged: search.setQuery,

@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +22,7 @@ import 'package:gitdash/state/preferences.dart';
 import 'package:gitdash/state/repositories.dart';
 import 'package:gitdash/state/search.dart';
 import 'package:gitdash/state/user.dart';
+import 'package:gitdash/ui/confirm_modal.dart';
 
 final _skip = !Platform.environment.containsKey('SCREENSHOTS');
 
@@ -202,6 +204,15 @@ void main() {
     await tester.tapAt(const Offset(1500, 900));
     await tester.pump();
 
+    await tester.tap(find.text('avafe.dev'), buttons: kSecondaryButton);
+    await tester.pump();
+    await _shot(tester, '3c-repository-menu');
+    await tester.tap(find.text('Rename'));
+    await tester.pump();
+    await _shot(tester, '3d-rename-repository');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+
     navigation.selected.value = const AssignedNav();
     await tester.pump();
     await _shot(tester, '4-assigned');
@@ -245,7 +256,15 @@ void main() {
     repositories.pickerOpen.value = true;
     await tester.pump();
     await _shot(tester, '7-add-repository');
+    await tester.enterText(find.byType(EditableText), 'dotfiles');
+    await tester.pump();
+    await _shot(tester, '7c-create-repository');
     repositories.pickerOpen.value = false;
+
+    confirm(title: 'Delete “Remember the sidebar width”?', onConfirm: () {});
+    await tester.pump();
+    await _shot(tester, '7b-confirm-delete');
+    confirmation.value = null;
 
     preferences.appearance.value = Appearance.dark;
     await tester.pump();

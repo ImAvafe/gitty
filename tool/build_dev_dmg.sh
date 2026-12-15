@@ -1,8 +1,9 @@
 #!/bin/zsh
-# Builds "GitDash Dev.dmg": a small launcher app that opens Terminal and runs
-# `flutter run -d macos` in this checkout, so the app starts from source with
-# hot reload and its logs in view. The checkout's path is baked in: run this
-# again if the repository moves.
+# Builds "GitDash Dev.dmg": a small launcher app that runs `flutter run -d
+# macos` in this checkout, in the background with no Terminal window, so the
+# app starts from source. Flutter's output goes to ~/Library/Logs/GitDash
+# Dev.log. The checkout's path and this shell's PATH (for flutter, git and
+# CocoaPods) are built in: run this again if either changes.
 #
 #   tool/build_dev_dmg.sh        → GitDash Dev.dmg, at the project root
 set -euo pipefail
@@ -15,21 +16,24 @@ dmg="$repo/GitDash Dev.dmg"
 rm -rf "$out"
 mkdir -p "$out/stage"
 
-# The launcher: an AppleScript applet. Terminal runs the command in a login
-# shell, so `flutter` resolves from the user's PATH.
+# The launcher: an AppleScript applet. It starts flutter detached, with its
+# output in a log, and quits; a second press while it runs does nothing.
 cat > "$out/launcher.applescript" <<APPLESCRIPT
 on run
 	set repo to "$repo"
+	set envPath to "$PATH"
+	set logFile to (POSIX path of (path to library folder from user domain)) & "Logs/GitDash Dev.log"
 	try
 		do shell script "test -f " & quoted form of (repo & "/pubspec.yaml")
 	on error
 		display alert "GitDash's source isn't at " & repo message "Move it back, or run tool/build_dev_dmg.sh again from its new place." as critical
 		return
 	end try
-	tell application "Terminal"
-		activate
-		do script "cd " & quoted form of repo & " && flutter run -d macos"
-	end tell
+	try
+		do shell script "pgrep -f " & quoted form of ("[f]lutter_tools.snapshot run -d macos") & " >/dev/null"
+		return
+	end try
+	do shell script "cd " & quoted form of repo & " && export PATH=" & quoted form of envPath & " && nohup flutter run -d macos > " & quoted form of logFile & " 2>&1 < /dev/null &"
 end run
 APPLESCRIPT
 osacompile -o "$app" "$out/launcher.applescript"

@@ -1,5 +1,6 @@
 /// What GitDash keeps on the device between runs: the added repositories,
-/// their GitDash Projects and which are favorites, and the appearance, as
+/// their GitDash Projects, which are favorites and the names they were
+/// given, and the appearance, as
 /// JSON in the app's data directory (`~/Library/Application
 /// Support/io.github.imavafe.GitDash`, inside the app's sandbox
 /// container). The GitHub token is not here: it is in the Keychain
@@ -9,6 +10,8 @@ library;
 import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
+
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 const _file = 'gitdash.json';
 
@@ -41,6 +44,7 @@ class SavedRepository {
     required this.repositoryId,
     required this.projectId,
     this.favorite = false,
+    this.label,
   });
 
   factory SavedRepository.fromJson(Map<String, dynamic> json) =>
@@ -49,6 +53,7 @@ class SavedRepository {
         repositoryId: json['repository_id'] as String,
         projectId: json['project_id'] as String?,
         favorite: json['favorite'] as bool? ?? false,
+        label: json['label'] as String?,
       );
 
   /// `owner/name`.
@@ -61,15 +66,24 @@ class SavedRepository {
   final String? projectId;
   final bool favorite;
 
+  /// The name GitDash shows for it, if it was renamed (only in GitDash).
+  final String? label;
+
   Map<String, dynamic> toJson() => {
     'name_with_owner': nameWithOwner,
     'repository_id': repositoryId,
     'project_id': projectId,
     'favorite': favorite,
+    'label': ?label,
   };
 }
 
+/// Where tests keep what is saved, instead of the user's data directory.
+@visibleForTesting
+File? testFile;
+
 File? _path() {
+  if (testFile case final file?) return file;
   final home = Platform.environment['HOME'];
   if (home == null) return null;
   return File(

@@ -103,9 +103,9 @@ class Search {
         [
           for (final r
               in repositories.list.value
-                  .where((r) => matches(r.name))
+                  .where((r) => matches(r.title))
                   .take(_maxPerSection))
-            RepositoryResult(r.id, r.name),
+            RepositoryResult(r.id, r.title),
         ],
       ),
       (

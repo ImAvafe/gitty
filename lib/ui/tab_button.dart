@@ -1,7 +1,8 @@
 /// Figma "TabButton": a sidebar row. Selected it is green (darker on
 /// hover); hovered, gray with a "more" button. A repository's "more"
 /// button (or a right click) opens its menu: favorite or unfavorite it,
-/// open it on GitHub, remove it.
+/// rename it (in GitDash: its row turns into a field, Return saves and
+/// Escape cancels), open it on GitHub, copy its link, remove it.
 library;
 
 import 'package:flutter/widgets.dart';
@@ -14,8 +15,10 @@ import '../state/repositories.dart';
 import '../state/search.dart';
 import '../theme/gitdash_theme.dart';
 import 'common.dart';
+import 'confirm_modal.dart';
 import 'icon.dart';
 import 'menu.dart';
+import 'task.dart' show copyLinks;
 
 class TabButton extends SignalStatefulWidget {
   const TabButton(this.target, this.icon, {super.key});
@@ -29,8 +32,45 @@ class TabButton extends SignalStatefulWidget {
 
 class _TabButtonState extends State<TabButton> {
   final _menu = MenuController();
+  final _draft = TextEditingController();
+  final _focus = FocusNode();
   bool _hovered = false;
   bool _menuOpen = false;
+  bool _renaming = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Pressing elsewhere saves the name, as Return does.
+    _focus.addListener(() {
+      if (!_focus.hasFocus) _saveName();
+    });
+  }
+
+  @override
+  void dispose() {
+    _draft.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _rename() {
+    final id = target.repository;
+    final repo = id == null ? null : repositories.find(id);
+    if (repo == null) return;
+    _draft.text = repo.title;
+    _draft.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _draft.text.length,
+    );
+    setState(() => _renaming = true);
+  }
+
+  void _saveName() {
+    if (!_renaming) return;
+    setState(() => _renaming = false);
+    if (target.repository case final id?) repositories.rename(id, _draft.text);
+  }
 
   Nav get target => widget.target;
 
@@ -71,8 +111,18 @@ class _TabButtonState extends State<TabButton> {
               spacing: 8,
               children: [
                 GitIcon(widget.icon),
-                Expanded(child: Label(target.title, maxLines: 1)),
-                if (target.repository != null)
+                Expanded(
+                  child: _renaming
+                      ? GitTextField(
+                          controller: _draft,
+                          focusNode: _focus,
+                          autofocus: true,
+                          onSubmitted: (_) => _saveName(),
+                          onEscape: () => setState(() => _renaming = false),
+                        )
+                      : Label(target.title, maxLines: 1),
+                ),
+                if (target.repository != null && !_renaming)
                   Opacity(
                     opacity: _hovered || _menuOpen ? 1 : 0,
                     child: GestureDetector(
@@ -89,8 +139,8 @@ class _TabButtonState extends State<TabButton> {
     );
   }
 
-  /// Figma "RepositoryMenu": favorite or unfavorite it, open it on GitHub,
-  /// remove it. Other rows have none.
+  /// Figma "RepositoryMenu": favorite or unfavorite it, rename it, open it
+  /// on GitHub, copy its link, remove it. Other rows have none.
   List<MenuEntry> _repositoryMenu() {
     final id = target.repository;
     final repo = id == null ? null : repositories.find(id);
@@ -108,17 +158,29 @@ class _TabButtonState extends State<TabButton> {
           icon: Icons.star,
           onSelect: () => repositories.toggleFavorite(id),
         ),
+      MenuItem('Rename', icon: Icons.edit, onSelect: _rename),
       MenuItem(
         'Open on GitHub',
         icon: Icons.book,
         onSelect: () => openUrl('https://github.com/${repo.nameWithOwner}'),
+      ),
+      MenuItem(
+        'Copy link',
+        onSelect: () => copyLinks(['https://github.com/${repo.nameWithOwner}']),
       ),
       const MenuSeparator(),
       MenuItem(
         'Remove repository',
         icon: Icons.delete,
         destructive: true,
-        onSelect: () => repositories.remove(id),
+        onSelect: () => confirm(
+          title: 'Remove ${repo.title}?',
+          message:
+              'Its board leaves GitDash; its GitHub Project stays. You can '
+              'add it again later.',
+          action: 'Remove',
+          onConfirm: () => repositories.remove(id),
+        ),
       ),
     ];
   }

@@ -1,9 +1,12 @@
 /// Figma "Task": an issue, as a board card or a list row, with its status
-/// circle, its title and, on hover, a "more" button that opens its menu (as
+/// circle (pressed, a sub-issue's marks it Done or Todo; a board's
+/// issues change Status from their menu or the issue modal), its title
+/// and, on hover, a "more" button that opens its menu (as
 /// a right click does). Pressed anywhere else, title included, it opens in
 /// the issue modal, where it is edited. Command-pressed, it is picked
 /// ([selection]); Shift-pressed, so is every Task from the last one picked
 /// to it. Picked Tasks show it, drag together and share their menu.
+/// Command-C copies their links, or the link of the Task under the pointer.
 ///
 /// A board's issues ([IssueTask]) and the issue modal's sub-issues
 /// ([SubIssueTask]) are Tasks; a [TaskModel] says what one shows and what
@@ -23,6 +26,7 @@ import '../state/issues.dart';
 import '../state/repositories.dart';
 import '../theme/gitdash_theme.dart';
 import 'common.dart';
+import 'confirm_modal.dart';
 import 'drag.dart';
 import 'icon.dart';
 import 'menu.dart';
@@ -63,7 +67,7 @@ class TaskModel {
     required this.status,
     required this.url,
     required this.open,
-    required this.toggle,
+    this.toggle,
     required this.selected,
     required this.pick,
     required this.extend,
@@ -79,8 +83,9 @@ class TaskModel {
   final String? Function() url;
   final VoidCallback open;
 
-  /// Its circle: Done, or a Done one Todo.
-  final VoidCallback toggle;
+  /// Its circle: Done, or a Done one Todo. Null: the circle doesn't press
+  /// (a board's issues: only sub-issues complete with a press).
+  final VoidCallback? toggle;
 
   /// Whether it is picked (tracked).
   final bool Function() selected;
@@ -112,7 +117,6 @@ class IssueTask extends StatelessWidget {
       status: StatusKind.of(issue.status),
       url: () => issues.find(id)?.url,
       open: () => issueView.show(id),
-      toggle: () => issues.toggleDone(id),
       delete: () => issues.delete(id),
       selected: () => selection.hasIssue(id),
       pick: () => selection.toggleIssue(id),
@@ -125,11 +129,11 @@ class IssueTask extends StatelessWidget {
           count: picked.length,
           allDone: picked.every(done),
           urls: [for (final i in picked) ?i.url],
-          setDone: (target) {
+          setDone: (target) => issues.together(() {
             for (final i in [for (final i in ids) ?issues.find(i)]) {
               if (done(i) != target) issues.toggleDone(i.id);
             }
-          },
+          }),
           delete: () {
             for (final i in ids) {
               issues.delete(i);
@@ -326,6 +330,21 @@ class _TaskRowState extends State<TaskRow> {
 
   TaskModel get model => widget.model;
 
+  void _hover(bool hovered) {
+    setState(() => _hovered = hovered);
+    if (hovered) {
+      _underPointer = this;
+    } else if (_underPointer == this) {
+      _underPointer = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_underPointer == this) _underPointer = null;
+    super.dispose();
+  }
+
   void _press() {
     final keyboard = HardwareKeyboard.instance;
     if (keyboard.isShiftPressed) {
@@ -364,8 +383,8 @@ class _TaskRowState extends State<TaskRow> {
   Widget build(BuildContext context) {
     final selected = model.selected();
     return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+      onEnter: (_) => _hover(true),
+      onExit: (_) => _hover(false),
       child: GestureDetector(
         // A right click opens its menu too.
         onSecondaryTapUp: (_) => _menu.open(),
@@ -415,18 +434,21 @@ class _TaskRowState extends State<TaskRow> {
     return [
       MenuItem('Open', icon: Icons.open, onSelect: model.open),
       // Drafts have no page, and a new issue none until GitHub has made it.
-      if (model.url() case final url?)
+      if (model.url() case final url?) ...[
         MenuItem(
           'Open on GitHub',
           icon: Icons.github,
           onSelect: () => openUrl(url),
         ),
+        MenuItem('Copy link', onSelect: () => copyLinks([url])),
+      ],
       const MenuSeparator(),
       MenuItem(
         'Delete',
         icon: Icons.delete,
         destructive: true,
-        onSelect: model.delete,
+        onSelect: () =>
+            confirm(title: 'Delete “${model.title}”?', onConfirm: model.delete),
       ),
     ];
   }
@@ -446,18 +468,63 @@ class _TaskRowState extends State<TaskRow> {
         icon: Icons.github,
         onSelect: () => group.urls.forEach(openUrl),
       ),
+    if (group.urls.isNotEmpty)
+      MenuItem(
+        group.urls.length == 1
+            ? 'Copy 1 link'
+            : 'Copy ${group.urls.length} links',
+        onSelect: () => copyLinks(group.urls),
+      ),
     const MenuSeparator(),
     MenuItem(
       'Delete ${group.count} tasks',
       icon: Icons.delete,
       destructive: true,
-      onSelect: () {
-        // They are gone: nothing stays picked.
-        selection.clear();
-        group.delete();
-      },
+      onSelect: () => confirm(
+        title: 'Delete ${group.count} tasks?',
+        onConfirm: () {
+          // They are gone: nothing stays picked.
+          selection.clear();
+          group.delete();
+        },
+      ),
     ),
   ];
+}
+
+/// The Task under the pointer, if any.
+_TaskRowState? _underPointer;
+
+/// Puts `urls` on the clipboard, one a line.
+void copyLinks(List<String> urls) {
+  if (urls.isEmpty) return;
+  Clipboard.setData(ClipboardData(text: urls.join('\n')));
+}
+
+/// Command-C on tasks: copies the links of the picked Tasks (board cards
+/// or sub-issues), else of the Task under the pointer. Whether there were
+/// any to copy.
+bool copyTaskLinks() {
+  final picked = selection.issues.peek();
+  final subs = selection.subs.peek();
+  final List<String> urls;
+  if (picked.isNotEmpty) {
+    urls = [for (final id in picked) ?issues.find(id)?.url];
+  } else if (subs.isNotEmpty) {
+    final all = switch (issueView.details.peek()) {
+      Ready(:final details) => details.subIssues,
+      _ => const <SubIssue>[],
+    };
+    urls = [
+      for (final id in subs) ?all.where((s) => s.id == id).firstOrNull?.url,
+    ];
+  } else if (_underPointer?.model.url() case final url?) {
+    urls = [url];
+  } else {
+    return false;
+  }
+  copyLinks(urls);
+  return urls.isNotEmpty;
 }
 
 /// A Task as it looks, with nothing to press: what follows the pointer

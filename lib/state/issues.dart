@@ -1,6 +1,8 @@
 /// Issues: the items of the added repositories' GitDash Projects. Changes
 /// show at once and go to GitHub behind them; one GitHub refuses is undone
-/// and its error shown.
+/// and its error shown. Moves (and Status changes) and renames are kept in
+/// a history that Command-Z undoes and Command-Shift-Z redoes; deletions
+/// and new issues are not.
 library;
 
 import 'package:signals/signals_flutter.dart';
@@ -113,12 +115,121 @@ class _Place {
   IssueId? previous;
 }
 
+/// A change [Issues.undo] takes back and [Issues.redo] makes again.
+class _Change {
+  const _Change(this.undo, this.redo);
+
+  final void Function() undo;
+  final void Function() redo;
+}
+
+/// Where an issue is: its Status, and the issue after it in that column
+/// (null: it is last).
+typedef _Where = (String, IssueId?);
+
 final issues = Issues._();
 
 class Issues {
   Issues._();
 
   final list = signal<List<Issue>>(const []);
+
+  /// The changes made, last at the end, and those undone, last undone at
+  /// the end.
+  final _done = <_Change>[];
+  final _undone = <_Change>[];
+
+  /// The changes made in [together], or null outside it.
+  List<_Change>? _group;
+
+  /// Changes being undone or redone, or made by [withoutHistory], don't go
+  /// in the history.
+  bool _replaying = false;
+
+  static const _historyLength = 100;
+
+  void _record(_Change change) {
+    if (_replaying) return;
+    if (_group case final group?) {
+      group.add(change);
+      return;
+    }
+    _done.add(change);
+    if (_done.length > _historyLength) _done.removeAt(0);
+    _undone.clear();
+  }
+
+  void _replay(void Function() f) {
+    final was = _replaying;
+    _replaying = true;
+    try {
+      f();
+    } finally {
+      _replaying = was;
+    }
+  }
+
+  /// Runs `f`, its changes one step of the history (completing several
+  /// tasks at once).
+  void together(void Function() f) {
+    if (_group != null || _replaying) return f();
+    final group = _group = [];
+    try {
+      f();
+    } finally {
+      _group = null;
+    }
+    if (group.isEmpty) return;
+    _record(
+      _Change(
+        () {
+          for (final c in group.reversed) {
+            c.undo();
+          }
+        },
+        () {
+          for (final c in group) {
+            c.redo();
+          }
+        },
+      ),
+    );
+  }
+
+  /// Runs `f` without putting its changes in the history: they follow a
+  /// change made elsewhere (a sub-issue closed), which undo wouldn't take
+  /// back.
+  void withoutHistory(void Function() f) => _replay(f);
+
+  /// Takes back the last change made (or redone); whether there was one.
+  bool undo() {
+    if (_done.isEmpty) return false;
+    final change = _done.removeLast();
+    _replay(change.undo);
+    _undone.add(change);
+    return true;
+  }
+
+  /// Makes the last change undone again; whether there was one.
+  bool redo() {
+    if (_undone.isEmpty) return false;
+    final change = _undone.removeLast();
+    _replay(change.redo);
+    _done.add(change);
+    return true;
+  }
+
+  /// Where `id` is now.
+  _Where? _where(IssueId id) {
+    final issue = find(id);
+    if (issue == null) return null;
+    final column = [
+      for (final i in list.peek())
+        if (i.repo == issue.repo && i.status == issue.status) i.id,
+    ];
+    final at = column.indexOf(id);
+    return (issue.status, at + 1 < column.length ? column[at + 1] : null);
+  }
 
   Issue? find(IssueId id) => list.peek().where((i) => i.id == id).firstOrNull;
 
@@ -127,7 +238,10 @@ class Issues {
   }
 
   /// Replaces a repository's issues with its board's items, as fetched.
+  /// The issues are new ones, so the history (of the old ones) is cleared.
   void setBoard(RepoId repo, List<api.Item> items) {
+    _done.clear();
+    _undone.clear();
     final login = userState.user.peek()?.login ?? '';
     list.value = [
       // Issues still being made stay.
@@ -262,6 +376,8 @@ class Issues {
     title = title.trim();
     final issue = find(id);
     if (issue == null || title.isEmpty || title == issue.title) return;
+    final old = issue.title;
+    _record(_Change(() => rename(id, old), () => rename(id, title)));
     _updateIssue(id, (i) => i.copyWith(title: title));
     // A new issue's title goes to GitHub once it is made.
     if (issue.isPending) return;
@@ -335,7 +451,35 @@ class Issues {
     String status,
     IssueId? before,
   ) async {
+    final were = [
+      for (final id in ids)
+        if (_where(id) case final where?) (id, where),
+    ];
     final syncs = [for (final id in ids) ?_place(id, status, before)];
+    if (were.any((w) => _where(w.$1) != w.$2)) {
+      _record(
+        _Change(
+          // Last moved, first back: each goes before the issue it was
+          // before, GitHub told one after another.
+          () => _placeEach([
+            for (final (id, (status, next)) in were.reversed)
+              (id, status, next),
+          ]),
+          () => moveIssues(ids, status, before),
+        ),
+      );
+    }
+    for (final sync in syncs) {
+      await sync();
+    }
+  }
+
+  /// Moves each issue to its Status, before its issue (as [moveIssues]
+  /// does one group), syncing them to GitHub in order.
+  Future<void> _placeEach(List<(IssueId, String, IssueId?)> moves) async {
+    final syncs = [
+      for (final (id, status, before) in moves) ?_place(id, status, before),
+    ];
     for (final sync in syncs) {
       await sync();
     }
@@ -427,7 +571,7 @@ class Issues {
       for (final repo in repositories.list.value)
         if (all.where((i) => i.repo == repo.id && i.assignedToMe).toList()
             case final mine when mine.isNotEmpty)
-          (repo.name, mine),
+          (repo.title, mine),
     ];
   }
 }

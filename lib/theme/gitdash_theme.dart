@@ -192,6 +192,10 @@ TextStyler text(
     .fontWeight(weight)
     .color(color());
 
+/// The size of the app's body text (task titles, sidebar rows, fields,
+/// descriptions and comments): Tailwind's `text-sm`, 14px, for now.
+const baseText = TwText.sm;
+
 /// Figma's weights, each drawn a step lighter. Flutter's text on macOS
 /// comes out heavier than the same font in Figma and in native apps (see
 /// flutter/flutter#67034), so Figma's Medium is drawn with Mona Sans

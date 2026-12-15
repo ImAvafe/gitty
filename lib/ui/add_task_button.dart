@@ -50,6 +50,8 @@ class _AddTaskButtonState extends State<AddTaskButton> {
   }
 
   void _submit(String title) {
+    // A title is one line, however it was pasted.
+    title = title.replaceAll(RegExp(r'\s*\n\s*'), ' ');
     if (title.trim().isNotEmpty) issues.add(widget.repo, widget.status, title);
     _draft.clear();
     _focus.requestFocus();
@@ -75,12 +77,15 @@ class _AddTaskButtonState extends State<AddTaskButton> {
         ),
       );
     }
+
     return Box(
       style: _row
           // The ring's border, inside the box's own size.
           .border(.all(.color(GD.ring())))
           .color(GD.card()),
       child: Row(
+        // The icon stays by the first line as the title wraps.
+        crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
         children: [
           const GitIcon(Icons.add),
@@ -90,6 +95,9 @@ class _AddTaskButtonState extends State<AddTaskButton> {
               focusNode: _focus,
               hint: 'Issue title',
               autofocus: true,
+              // A long title wraps as it will on the card; Return still
+              // opens it.
+              maxLines: null,
               onSubmitted: _submit,
               onEscape: _stop,
             ),

@@ -85,6 +85,9 @@ class Menu extends StatelessWidget {
         right: alignEnd ? info.overlaySize.width - anchor.right : null,
         child: TapRegion(
           groupId: info.tapRegionGroupId,
+          // RawMenuAnchor's own outside tap closes only submenus: a press
+          // beside the menu (its anchor is in its group) closes it here.
+          onTapOutside: (_) => controller.close(),
           child: _Panel(controller: controller, entries: entries()),
         ),
       );

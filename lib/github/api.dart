@@ -79,6 +79,34 @@ Future<List<RepositoryRef>> accessibleRepositories(String token) async {
   return nodes.map(RepositoryRef.fromJson).toList();
 }
 
+/// The name GitHub gives a new repository typed as `typed`: spaces and
+/// other characters it doesn't take become `-`. Null when nothing is left.
+String? repositoryName(String typed) {
+  final name = typed
+      .trim()
+      .replaceAll(RegExp(r'[^A-Za-z0-9._-]+'), '-')
+      .replaceAll(RegExp(r'^-+|-+$'), '');
+  if (name.isEmpty || name == '.' || name == '..' || name.length > 100) {
+    return null;
+  }
+  return name;
+}
+
+/// Makes a private repository named `name` on the user's own account, with
+/// nothing in it.
+Future<RepositoryRef> createRepository(String token, String name) async {
+  final data = await query(
+    token,
+    r'''mutation($name: String!) {
+  createRepository(input: { name: $name, visibility: PRIVATE }) {
+    repository { id nameWithOwner isPrivate owner { __typename id } }
+  }
+}''',
+    {'name': name},
+  );
+  return RepositoryRef.fromJson(data['createRepository']['repository'] as Json);
+}
+
 /// A Project (v2).
 class ProjectRef {
   const ProjectRef({
@@ -152,7 +180,8 @@ Future<ProjectRef> _createProject(
 /// repositories), or the user's if they may not make one there; anyone
 /// else's, the user's. It is linked to the repository when GitHub allows
 /// it and has the repository's open issues on it. GitHub gives a new
-/// Project its default Status field (Todo, In Progress, Done).
+/// Project its default Status field (Todo, In Progress, Done); GitDash
+/// puts Backburner before them.
 Future<ProjectRef> ensureGitdashProject(
   String token,
   String viewerId,
@@ -199,10 +228,67 @@ Future<ProjectRef> ensureGitdashProject(
     );
   }
 
+  // A Project found above was made before, and keeps its columns.
+  try {
+    await _addBackburner(token, project.id);
+  } on GitHubError catch (error) {
+    developer.log('$title: no Backburner column: $error', name: 'gitdash');
+  }
+
   for (final issue in await _openIssueIds(token, repository.nameWithOwner)) {
     await addItem(token, project.id, issue);
   }
   return project;
+}
+
+/// The Status column GitDash adds before a new Project's own.
+const backburner = 'Backburner';
+
+/// Puts a gray Backburner option first in the Project's Status field,
+/// keeping its other options (their ids, colors and descriptions) as they
+/// are.
+Future<void> _addBackburner(String token, String projectId) async {
+  final data = await query(
+    token,
+    r'''query($project: ID!) {
+  node(id: $project) {
+    ... on ProjectV2 {
+      field(name: "Status") {
+        ... on ProjectV2SingleSelectField { id options { id name color description } }
+      }
+    }
+  }
+}''',
+    {'project': projectId},
+  );
+  final field = data['node']?['field'] as Json?;
+  final fieldId = field?['id'] as String?;
+  if (field == null || fieldId == null) return;
+  final options = [
+    for (final option in (field['options'] as List).whereType<Json>())
+      {
+        'id': option['id'],
+        'name': option['name'],
+        'color': option['color'],
+        'description': option['description'] ?? '',
+      },
+  ];
+  if (options.any((o) => o['name'] == backburner)) return;
+  await query(
+    token,
+    r'''mutation($field: ID!, $options: [ProjectV2SingleSelectFieldOptionInput!]) {
+  updateProjectV2Field(input: { fieldId: $field, singleSelectOptions: $options }) {
+    clientMutationId
+  }
+}''',
+    {
+      'field': fieldId,
+      'options': [
+        {'name': backburner, 'color': 'GRAY', 'description': ''},
+        ...options,
+      ],
+    },
+  );
 }
 
 /// A Status option: a board column.

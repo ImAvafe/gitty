@@ -84,10 +84,24 @@ class _GitDashAppState extends State<GitDashApp> {
               fontSize: 14,
               color: GD.foreground.resolve(context),
             ),
-            child: Overlay(initialEntries: [_screen]),
+            // Lists stop at their ends, without macOS's rubber band.
+            child: ScrollConfiguration(
+              behavior: const _NoBounce(),
+              child: Overlay(initialEntries: [_screen]),
+            ),
           ),
         ),
       ),
     ),
   );
+}
+
+/// Flutter's scrolling, but clamped at the ends on macOS too, where it
+/// bounces by default.
+class _NoBounce extends ScrollBehavior {
+  const _NoBounce();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      const ClampingScrollPhysics();
 }

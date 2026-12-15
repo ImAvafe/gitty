@@ -2,7 +2,9 @@
 /// one to GitDash. The sidebar's Repositories "+" opens it. Typing filters
 /// the list, the arrow keys move the highlight, Return or Add repository
 /// adds the highlighted one (making its GitHub Project), and Escape, the
-/// dismiss button, Cancel or a press beside it closes it.
+/// dismiss button, Cancel or a press beside it closes it. A name the user
+/// has no repository by ends the list with a row to create it: a private
+/// repository on their own account, added like the others.
 library;
 
 import 'package:flutter/services.dart';
@@ -10,8 +12,9 @@ import 'package:flutter/widgets.dart';
 import 'package:mix/mix.dart';
 import 'package:signals/signals_flutter.dart';
 
-import '../github/api.dart' show RepositoryRef;
+import '../github/api.dart' show RepositoryRef, repositoryName;
 import '../state/repositories.dart';
+import '../state/user.dart';
 import '../theme/gitdash_theme.dart';
 import 'common.dart';
 import 'icon.dart';
@@ -72,14 +75,40 @@ class _AddRepositoryModalState extends State<AddRepositoryModal> {
   RepositoryRef? _highlightedRepo() =>
       _matches().elementAtOrNull(_highlighted.value);
 
+  /// The repository the query would create (its name), when the user has
+  /// none by that name.
+  String? _newName() {
+    final name = repositoryName(_query.value);
+    if (name == null) return null;
+    final full = '${userState.login}/$name'.toLowerCase();
+    final taken = (repositories.available.value ?? const <RepositoryRef>[]).any(
+      (r) => r.nameWithOwner.toLowerCase() == full,
+    );
+    return taken ? null : name;
+  }
+
+  /// The new repository's name, when its row (after the matches) is
+  /// highlighted.
+  String? _creating() =>
+      _highlighted.value == _matches().length ? _newName() : null;
+
   void _moveHighlight(int by) {
-    final count = untracked(() => _matches().length);
+    final count = untracked(
+      () => _matches().length + (_newName() == null ? 0 : 1),
+    );
     if (count == 0) return;
     _highlighted.value = (_highlighted.peek() + by).clamp(0, count - 1);
   }
 
-  /// Adds the highlighted repository, if it is not added yet.
+  /// Adds the highlighted repository, if it is not added yet, or creates
+  /// the new one.
   void _add() {
+    if (untracked(_creating) case final name?) {
+      if (repositories.adding.peek() != null) return;
+      _requested.value = '${userState.user.peek()?.login ?? ''}/$name';
+      repositories.create(name);
+      return;
+    }
     final repo = untracked(_highlightedRepo);
     if (repo == null) return;
     if (untracked(() => repositories.isAdded(repo.nameWithOwner)) ||
@@ -134,7 +163,7 @@ class _AddRepositoryModalState extends State<AddRepositoryModal> {
             child: GitTextField(
               controller: _field,
               hint: 'Add a repository...',
-              size: TwText.base,
+              size: baseText,
               weight: medium,
               autofocus: true,
               onChanged: (query) => batch(() {
@@ -160,20 +189,28 @@ class _AddRepositoryModalState extends State<AddRepositoryModal> {
   /// "Your repositories" over the matching rows, or why there are none.
   Widget _list() {
     final Widget body;
+    final matches = _matches();
+    final newName = _newName();
     if (repositories.available.value == null) {
       body = const _Note('Loading your repositories…');
-    } else if (_matches() case final matches when matches.isNotEmpty) {
+    } else if (matches.isNotEmpty || newName != null) {
       final highlighted = _highlighted.value;
       body = ConstrainedBox(
         constraints: const BoxConstraints(maxHeight: _listHeight),
         child: ListView.builder(
           shrinkWrap: true,
-          itemCount: matches.length,
-          itemBuilder: (context, i) => _Row(
-            repo: matches[i],
-            highlighted: highlighted == i,
-            onPress: () => _highlighted.value = i,
-          ),
+          itemCount: matches.length + (newName == null ? 0 : 1),
+          itemBuilder: (context, i) => i < matches.length
+              ? _Row(
+                  repo: matches[i],
+                  highlighted: highlighted == i,
+                  onPress: () => _highlighted.value = i,
+                )
+              : _CreateRow(
+                  name: newName!,
+                  highlighted: highlighted == i,
+                  onPress: () => _highlighted.value = i,
+                ),
         ),
       );
     } else {
@@ -208,11 +245,15 @@ class _AddRepositoryModalState extends State<AddRepositoryModal> {
     final adding = repositories.adding.value;
     final failed = _requested.value != null && adding == null;
     final highlighted = _highlightedRepo();
+    final creating = _creating();
     final added =
         highlighted != null && repositories.isAdded(highlighted.nameWithOwner);
     final name = highlighted?.nameWithOwner.split('/').last;
     final note = switch (repositories.error.value) {
       final error? when failed => error,
+      _ when creating != null =>
+        'Creates the private repository $creating on your GitHub account, '
+            'and its Project “$creating - GitDash”.',
       _ when highlighted == null =>
         'Adding a repository creates its own Project on your GitHub account.',
       _ when added => '$name is already on GitDash.',
@@ -220,7 +261,8 @@ class _AddRepositoryModalState extends State<AddRepositoryModal> {
         'Adding $name creates the Project “$name - GitDash” on your GitHub '
             'account, with the repository’s open issues.',
     };
-    final canAdd = adding == null && highlighted != null && !added;
+    final canAdd =
+        adding == null && (creating != null || highlighted != null && !added);
     return Box(
       style: BoxStyler()
           .padding(
@@ -251,7 +293,11 @@ class _AddRepositoryModalState extends State<AddRepositoryModal> {
               Opacity(
                 opacity: canAdd ? 1 : 0.5,
                 child: Button(
-                  adding != null ? 'Adding…' : 'Add repository',
+                  switch ((adding, creating)) {
+                    (_?, _) => 'Adding…',
+                    (null, _?) => 'Create repository',
+                    (null, null) => 'Add repository',
+                  },
                   horizontal: 16,
                   vertical: 8,
                   onPress: _add,
@@ -347,14 +393,14 @@ class _Row extends SignalWidget {
               children: [
                 Label(
                   owner,
-                  size: TwText.base,
+                  size: baseText,
                   weight: medium,
                   color: GD.mutedForeground,
                 ),
                 Flexible(
                   child: Label(
                     name,
-                    size: TwText.base,
+                    size: baseText,
                     weight: medium,
                     maxLines: 1,
                   ),
@@ -363,6 +409,59 @@ class _Row extends SignalWidget {
             ),
           ),
           ?status,
+        ],
+      ),
+    );
+  }
+}
+
+/// The row that creates a repository: the add icon and
+/// `Create owner/name`, gray on hover and while highlighted; "Creating…"
+/// while GitHub makes it.
+class _CreateRow extends SignalWidget {
+  const _CreateRow({
+    required this.name,
+    required this.highlighted,
+    required this.onPress,
+  });
+
+  final String name;
+  final bool highlighted;
+  final VoidCallback onPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final full = '${userState.login}/$name';
+    return PressableBox(
+      mouseCursor: buttonCursor,
+      onPress: onPress,
+      style: BoxStyler()
+          .padding(
+            .symmetric(horizontal: TwSpacing.s4(), vertical: TwSpacing.s2_5()),
+          )
+          .color(highlighted ? GD.secondary() : const Color(0x00000000))
+          .onHovered(.color(GD.secondary())),
+      child: Row(
+        spacing: 8,
+        children: [
+          const GitIcon(Icons.add),
+          Expanded(
+            child: Label(
+              'Create $full',
+              size: baseText,
+              weight: medium,
+              maxLines: 1,
+            ),
+          ),
+          if (repositories.adding.value == full)
+            const Label(
+              'Creating…',
+              size: TwText.sm,
+              weight: medium,
+              color: GD.mutedForeground,
+            )
+          else
+            const GitIcon(Icons.lock, size: 16, color: GD.mutedForeground),
         ],
       ),
     );

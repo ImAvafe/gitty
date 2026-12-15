@@ -2,6 +2,7 @@
 /// them. The sidebar's edge drags to resize it; its toggle hides it.
 library;
 
+import 'package:appflowy_editor/appflowy_editor.dart' show AppFlowyEditor;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -9,21 +10,34 @@ import 'package:mix/mix.dart';
 import 'package:signals/signals_flutter.dart';
 
 import '../state/issue_view.dart';
+import '../state/issues.dart';
 import '../state/navigation.dart';
 import '../state/repositories.dart';
 import '../state/search.dart';
 import '../theme/gitdash_theme.dart';
 import 'add_repository_modal.dart';
+import 'confirm_modal.dart';
 import 'issue_modal.dart';
 import 'page.dart';
 import 'search_modal.dart';
 import 'selection.dart';
 import 'sidebar.dart';
+import 'task.dart' show copyTaskLinks;
 
 /// The sidebar's width in Figma, and the range a drag keeps it in.
 const _sidebarWidth = 256.0;
 const _sidebarMin = 200.0;
 const _sidebarMax = 400.0;
+
+/// Whether the keyboard focus is in a text field or a Markdown box, which
+/// take Command-C for their own text.
+bool _typing() {
+  final context = FocusManager.instance.primaryFocus?.context;
+  if (context == null) return false;
+  return context.widget is EditableText ||
+      context.findAncestorStateOfType<EditableTextState>() != null ||
+      context.findAncestorWidgetOfExactType<AppFlowyEditor>() != null;
+}
 
 /// Command-K toggles the search modal.
 void _toggleSearch() {
@@ -58,7 +72,10 @@ class _InterfaceState extends State<Interface> {
 
   /// Escape lets go of the tasks picked with Command-click, wherever the
   /// keyboard focus is; the key goes on, so fields and modals still get
-  /// it. Command-K toggles search, also from inside a field.
+  /// it. Command-K toggles search, also from inside a field. Command-C
+  /// (or Control-C) outside a field copies the links of the picked tasks,
+  /// or of the one under the pointer. Command-Z outside a field undoes the
+  /// last board move or rename; Command-Shift-Z redoes it.
   bool _onKey(KeyEvent event) {
     if (event is! KeyDownEvent) return false;
     if (event.logicalKey == LogicalKeyboardKey.escape) {
@@ -69,6 +86,21 @@ class _InterfaceState extends State<Interface> {
         HardwareKeyboard.instance.isMetaPressed) {
       _toggleSearch();
       return true;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    if (event.logicalKey == LogicalKeyboardKey.keyC &&
+        (keyboard.isMetaPressed || keyboard.isControlPressed) &&
+        !keyboard.isShiftPressed &&
+        !keyboard.isAltPressed &&
+        !_typing()) {
+      return copyTaskLinks();
+    }
+    if (event.logicalKey == LogicalKeyboardKey.keyZ &&
+        keyboard.isMetaPressed &&
+        !keyboard.isAltPressed &&
+        !keyboard.isControlPressed &&
+        !_typing()) {
+      return keyboard.isShiftPressed ? issues.redo() : issues.undo();
     }
     return false;
   }
@@ -89,25 +121,43 @@ class _InterfaceState extends State<Interface> {
             children: [
               Positioned.fill(
                 child: SignalBuilder(
-                  builder: (context) => Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (navigation.sidebarOpen.value) ...[
-                        SizedBox(
-                          width: _sidebarWidthSignal.value,
-                          child: const Sidebar(),
+                  builder: (context) {
+                    final open = navigation.sidebarOpen.value;
+                    final width = _sidebarWidthSignal.value;
+                    return Stack(
+                      children: [
+                        Positioned.fill(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (open) ...[
+                                SizedBox(width: width, child: const Sidebar()),
+                                // The edge's line, drawn by the handle.
+                                const SizedBox(width: 1),
+                              ],
+                              const Expanded(child: MainPage()),
+                            ],
+                          ),
                         ),
-                        _ResizeHandle(
-                          onDrag: (dx) => _sidebarWidthSignal.value =
-                              (_sidebarWidthSignal.peek() + dx).clamp(
-                                _sidebarMin,
-                                _sidebarMax,
-                              ),
-                        ),
+                        // Over the sidebar and the page, so the mouse finds
+                        // it a few points either side of the line.
+                        if (open)
+                          Positioned(
+                            top: 0,
+                            bottom: 0,
+                            left: width + 0.5 - _handleWidth / 2,
+                            width: _handleWidth,
+                            child: _ResizeHandle(
+                              onDrag: (dx) => _sidebarWidthSignal.value =
+                                  (_sidebarWidthSignal.peek() + dx).clamp(
+                                    _sidebarMin,
+                                    _sidebarMax,
+                                  ),
+                            ),
+                          ),
                       ],
-                      const Expanded(child: MainPage()),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ),
               SignalBuilder(
@@ -119,6 +169,9 @@ class _InterfaceState extends State<Interface> {
                       const Positioned.fill(child: AddRepositoryModal()),
                     if (issueView.open.value != null)
                       const Positioned.fill(child: IssueModal()),
+                    // Over the modal it was asked from.
+                    if (confirmation.value != null)
+                      const Positioned.fill(child: ConfirmModal()),
                   ],
                 ),
               ),
@@ -130,8 +183,12 @@ class _InterfaceState extends State<Interface> {
   );
 }
 
+/// How wide the sidebar's edge is for the mouse.
+const _handleWidth = 13.0;
+
 /// The sidebar's edge: a 1pt line, the border's color on hover and the
-/// ring's while dragged; it takes a few points either side for the mouse.
+/// ring's while dragged, in a strip [_handleWidth] wide that takes the
+/// mouse.
 class _ResizeHandle extends StatefulWidget {
   const _ResizeHandle({required this.onDrag});
 
@@ -146,33 +203,28 @@ class _ResizeHandleState extends State<_ResizeHandle> {
   bool _active = false;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 1,
-    child: OverflowBox(
-      maxWidth: 9,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.resizeColumn,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          dragStartBehavior: DragStartBehavior.down,
-          onHorizontalDragStart: (_) => setState(() => _active = true),
-          onHorizontalDragUpdate: (d) => widget.onDrag(d.delta.dx),
-          onHorizontalDragEnd: (_) => setState(() => _active = false),
-          child: Center(
-            child: Box(
-              style: BoxStyler()
-                  .width(1)
-                  .color(
-                    _active
-                        ? GD.ring()
-                        : _hovered
-                        ? GD.border()
-                        : const Color(0x00000000),
-                  ),
-            ),
-          ),
+  Widget build(BuildContext context) => MouseRegion(
+    cursor: SystemMouseCursors.resizeColumn,
+    onEnter: (_) => setState(() => _hovered = true),
+    onExit: (_) => setState(() => _hovered = false),
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      dragStartBehavior: DragStartBehavior.down,
+      onHorizontalDragStart: (_) => setState(() => _active = true),
+      onHorizontalDragUpdate: (d) => widget.onDrag(d.delta.dx),
+      onHorizontalDragEnd: (_) => setState(() => _active = false),
+      child: Center(
+        child: Box(
+          style: BoxStyler()
+              .width(1)
+              .height(double.infinity)
+              .color(
+                _active
+                    ? GD.ring()
+                    : _hovered
+                    ? GD.border()
+                    : const Color(0x00000000),
+              ),
         ),
       ),
     ),
