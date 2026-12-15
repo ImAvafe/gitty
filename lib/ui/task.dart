@@ -1,0 +1,582 @@
+/// Figma "Task": an issue, as a board card or a list row, with its status
+/// circle, its title and, on hover, a "more" button that opens its menu (as
+/// a right click does). Pressed anywhere else, title included, it opens in
+/// the issue modal, where it is edited. Command-pressed, it is picked
+/// ([selection]); Shift-pressed, so is every Task from the last one picked
+/// to it. Picked Tasks show it, drag together and share their menu.
+///
+/// A board's issues ([IssueTask]) and the issue modal's sub-issues
+/// ([SubIssueTask]) are Tasks; a [TaskModel] says what one shows and what
+/// its circle, menu and drag do.
+library;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:mix/mix.dart';
+import 'package:signals/signals_flutter.dart';
+
+import '../github/details.dart' show SubIssue, openFirst;
+import '../github/native.dart';
+import '../state/issue_view.dart';
+import '../state/issues.dart';
+import '../state/repositories.dart';
+import '../theme/gitdash_theme.dart';
+import 'common.dart';
+import 'drag.dart';
+import 'icon.dart';
+import 'menu.dart';
+import 'selection.dart';
+
+/// Figma's `type` variant.
+enum TaskType { board, list }
+
+/// Several picked Tasks, for their shared menu.
+class Group {
+  const Group({
+    required this.count,
+    required this.allDone,
+    required this.urls,
+    required this.setDone,
+    required this.delete,
+  });
+
+  final int count;
+
+  /// All of them are Done: the menu reopens them, else completes them.
+  final bool allDone;
+
+  /// Their web pages (those that have one).
+  final List<String> urls;
+
+  /// Makes them all Done (true) or all Todo.
+  final void Function(bool done) setDone;
+
+  /// Deletes them all.
+  final VoidCallback delete;
+}
+
+/// What a Task shows and does.
+class TaskModel {
+  const TaskModel({
+    required this.title,
+    required this.status,
+    required this.url,
+    required this.open,
+    required this.toggle,
+    required this.selected,
+    required this.pick,
+    required this.extend,
+    required this.group,
+    required this.delete,
+  });
+
+  final String title;
+  final StatusKind status;
+
+  /// Its web page, asked for when its menu opens (a new issue has one once
+  /// GitHub has made it).
+  final String? Function() url;
+  final VoidCallback open;
+
+  /// Its circle: Done, or a Done one Todo.
+  final VoidCallback toggle;
+
+  /// Whether it is picked (tracked).
+  final bool Function() selected;
+
+  /// A Command-press: picks it, or unpicks it.
+  final VoidCallback pick;
+
+  /// A Shift-press: picks the Tasks from the last one picked to it.
+  final VoidCallback extend;
+
+  /// The Tasks picked with it, when it is one of several: what its menu
+  /// acts on.
+  final Group? Function() group;
+  final VoidCallback delete;
+}
+
+/// A board's issue, as a card (dragged to another column) or a list row.
+class IssueTask extends StatelessWidget {
+  const IssueTask(this.issue, this.type, {super.key});
+
+  final Issue issue;
+  final TaskType type;
+
+  TaskModel _model() {
+    final Issue(:id, :repo) = issue;
+    bool done(Issue i) => StatusKind.of(i.status) == StatusKind.done;
+    return TaskModel(
+      title: issue.title,
+      status: StatusKind.of(issue.status),
+      url: () => issues.find(id)?.url,
+      open: () => issueView.show(id),
+      toggle: () => issues.toggleDone(id),
+      delete: () => issues.delete(id),
+      selected: () => selection.hasIssue(id),
+      pick: () => selection.toggleIssue(id),
+      extend: () => selection.extendIssues(id, _shownOrder(repo, type)),
+      group: () {
+        final ids = selection.issueGroup(id);
+        if (ids.length < 2) return null;
+        final picked = [for (final i in ids) ?issues.find(i)];
+        return Group(
+          count: picked.length,
+          allDone: picked.every(done),
+          urls: [for (final i in picked) ?i.url],
+          setDone: (target) {
+            for (final i in [for (final i in ids) ?issues.find(i)]) {
+              if (done(i) != target) issues.toggleDone(i.id);
+            }
+          },
+          delete: () {
+            for (final i in ids) {
+              issues.delete(i);
+            }
+          },
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final model = _model();
+    if (type == TaskType.list) {
+      return TaskRow(model: model, type: TaskType.list);
+    }
+    final Issue(:id, :repo) = issue;
+    return DragRegistration(
+      register: (owner, key) => boardDrag.registerCard(owner, repo, id, key),
+      unregister: boardDrag.unregister,
+      child: LayoutBuilder(
+        builder: (context, constraints) => Draggable<IssueId>(
+          data: id,
+          dragAnchorStrategy: childDragAnchorStrategy,
+          onDragStarted: () => boardDrag.start(repo, id),
+          onDragUpdate: (details) => boardDrag.update(details.globalPosition),
+          onDragEnd: (details) => boardDrag.end(_pointer),
+          feedback: SignalBuilder(
+            builder: (context) => TaskGhost(
+              title: issue.title,
+              status: StatusKind.of(issue.status),
+              type: TaskType.board,
+              width: constraints.maxWidth,
+              count: boardDrag.group(repo, id).length,
+            ),
+          ),
+          child: Listener(
+            onPointerMove: (event) => _pointer = event.position,
+            child: SignalBuilder(
+              builder: (context) {
+                // Its copy moves; it stays, faded, where it was (as do the
+                // cards picked with it).
+                final dragged = boardDrag.dragging.value;
+                final faded =
+                    dragged != null &&
+                    (dragged == id ||
+                        (selection.hasIssue(dragged) &&
+                            selection.hasIssue(id)));
+                return Opacity(
+                  opacity: faded ? 0.4 : 1,
+                  child: TaskRow(model: model, type: TaskType.board),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Where the pointer last was over a dragged task (a drag's end has only
+/// its copy's position).
+Offset _pointer = Offset.zero;
+
+/// A sub-issue of the issue the modal shows, as a list row: its circle
+/// closes or reopens it, it opens in the modal, and it drags up or down the
+/// list to reorder it.
+class SubIssueTask extends StatelessWidget {
+  const SubIssueTask(this.sub, {super.key});
+
+  final SubIssue sub;
+
+  List<SubIssue> _subs() => switch (issueView.details.peek()) {
+    Ready(:final details) => details.subIssues,
+    _ => const [],
+  };
+
+  TaskModel _model() {
+    final id = sub.id;
+    return TaskModel(
+      title: sub.title,
+      status: sub.closed ? StatusKind.done : StatusKind.todo,
+      url: () => sub.url,
+      open: () => issueView.showSubIssue(sub),
+      toggle: () => issueView.toggleSubIssue(id),
+      delete: () => issueView.deleteSubIssue(id),
+      selected: () => selection.hasSub(id),
+      pick: () => selection.toggleSub(id),
+      // As the section lists them: open, then Done.
+      extend: () =>
+          selection.extendSubs(id, [for (final s in openFirst(_subs())) s.id]),
+      group: () {
+        final ids = selection.subGroup(id);
+        if (ids.length < 2) return null;
+        final picked = _subs().where((s) => ids.contains(s.id)).toList();
+        return Group(
+          count: picked.length,
+          allDone: picked.every((s) => s.closed),
+          urls: [for (final s in picked) s.url],
+          setDone: (target) {
+            for (final s in picked.where((s) => s.closed != target)) {
+              issueView.toggleSubIssue(s.id);
+            }
+          },
+          delete: () {
+            for (final s in picked) {
+              issueView.deleteSubIssue(s.id);
+            }
+          },
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final model = _model();
+    return DragRegistration(
+      register: (owner, key) => rowReorder.register(owner, sub.id, key),
+      unregister: rowReorder.unregister,
+      child: LayoutBuilder(
+        builder: (context, constraints) => Draggable<String>(
+          data: sub.id,
+          dragAnchorStrategy: childDragAnchorStrategy,
+          onDragStarted: () => rowReorder.start(sub.id),
+          onDragUpdate: (details) => rowReorder.update(details.globalPosition),
+          onDragEnd: (_) {
+            if (rowReorder.end(_pointer) case (final group, final after)) {
+              issueView.moveSubIssues(group, after);
+            }
+          },
+          feedback: TaskGhost(
+            title: sub.title,
+            status: model.status,
+            type: TaskType.list,
+            width: constraints.maxWidth,
+            count: selection.subGroup(sub.id).length,
+          ),
+          child: Listener(
+            onPointerMove: (event) => _pointer = event.position,
+            child: SignalBuilder(
+              builder: (context) {
+                final dragged = rowReorder.dragging.value;
+                final faded =
+                    dragged != null &&
+                    (dragged == sub.id ||
+                        (selection.hasSub(dragged) &&
+                            selection.hasSub(sub.id)));
+                return Opacity(
+                  opacity: faded ? 0.4 : 1,
+                  child: TaskRow(model: model, type: TaskType.list),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The cards in the order the view of `type` shows them, for a
+/// Shift-click's range: a board (`repo`'s) column by column, left to right,
+/// each top to bottom; the Assigned list repository by repository.
+List<IssueId> _shownOrder(RepoId repo, TaskType type) {
+  final groups = untracked(
+    () => switch (type) {
+      TaskType.board => issues.board(repo),
+      TaskType.list => issues.assigned(),
+    },
+  );
+  return [
+    for (final (_, list) in groups)
+      for (final i in list) i.id,
+  ];
+}
+
+/// A Task: the circle, title and menu, in the card or row look.
+class TaskRow extends SignalStatefulWidget {
+  const TaskRow({super.key, required this.model, required this.type});
+
+  final TaskModel model;
+  final TaskType type;
+
+  @override
+  State<TaskRow> createState() => _TaskRowState();
+}
+
+class _TaskRowState extends State<TaskRow> {
+  final _menu = MenuController();
+  bool _hovered = false;
+  bool _menuOpen = false;
+
+  TaskModel get model => widget.model;
+
+  void _press() {
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isShiftPressed) {
+      model.extend();
+    } else if (keyboard.isMetaPressed) {
+      model.pick();
+    } else {
+      selection.clear();
+      model.open();
+    }
+  }
+
+  BoxStyler _look(bool selected) => switch (widget.type) {
+    // Figma's `type=board`. Picked, its border is the ring's and it keeps
+    // its hover background.
+    TaskType.board =>
+      BoxStyler()
+          .padding(.all(TwSpacing.s3()))
+          .borderRadius(.all(TwRadius.lg()))
+          .border(.all(.color(selected ? GD.ring() : GD.border())))
+          .color(selected ? GD.cardHover() : GD.card())
+          .onHovered(.color(GD.cardHover())),
+    // Figma's `type=list`. Picked, it keeps its hover background.
+    TaskType.list =>
+      BoxStyler()
+          .padding(
+            .symmetric(horizontal: TwSpacing.s3(), vertical: TwSpacing.s2()),
+          )
+          .constraints(.minHeight(56))
+          .border(.bottom(.color(GD.border())))
+          .color(selected ? GD.rowHover() : const Color(0x00000000))
+          .onHovered(.color(GD.rowHover())),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = model.selected();
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        // A right click opens its menu too.
+        onSecondaryTapUp: (_) => _menu.open(),
+        child: PressableBox(
+          mouseCursor: buttonCursor,
+          onPress: _press,
+          style: _look(selected).alignment(.centerLeft),
+          child: Row(
+            spacing: 8,
+            children: [
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 8,
+                  children: [
+                    StatusCircle(model.status, onPress: model.toggle),
+                    Expanded(
+                      child: Label(model.title, maxLines: 3, height: 24),
+                    ),
+                  ],
+                ),
+              ),
+              Menu(
+                controller: _menu,
+                alignEnd: true,
+                entries: _entries,
+                onOpenChanged: (open) => setState(() => _menuOpen = open),
+                child: Opacity(
+                  opacity: _hovered || _menuOpen ? 1 : 0,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _menu.open,
+                    child: const GitIcon(Icons.more),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<MenuEntry> _entries() {
+    // One of several picked: the menu acts on them all.
+    if (model.group() case final group?) return _groupMenu(group);
+    return [
+      MenuItem('Open', icon: Icons.open, onSelect: model.open),
+      // Drafts have no page, and a new issue none until GitHub has made it.
+      if (model.url() case final url?)
+        MenuItem(
+          'Open on GitHub',
+          icon: Icons.github,
+          onSelect: () => openUrl(url),
+        ),
+      const MenuSeparator(),
+      MenuItem(
+        'Delete',
+        icon: Icons.delete,
+        destructive: true,
+        onSelect: model.delete,
+      ),
+    ];
+  }
+
+  /// The menu of several picked Tasks: complete (or reopen) them, open
+  /// their pages, delete them.
+  List<MenuEntry> _groupMenu(Group group) => [
+    MenuItem(
+      group.allDone
+          ? 'Reopen ${group.count} tasks'
+          : 'Complete ${group.count} tasks',
+      onSelect: () => group.setDone(!group.allDone),
+    ),
+    if (group.urls.isNotEmpty)
+      MenuItem(
+        'Open ${group.urls.length} on GitHub',
+        icon: Icons.github,
+        onSelect: () => group.urls.forEach(openUrl),
+      ),
+    const MenuSeparator(),
+    MenuItem(
+      'Delete ${group.count} tasks',
+      icon: Icons.delete,
+      destructive: true,
+      onSelect: () {
+        // They are gone: nothing stays picked.
+        selection.clear();
+        group.delete();
+      },
+    ),
+  ];
+}
+
+/// A Task as it looks, with nothing to press: what follows the pointer
+/// while it is dragged, lifted with a shadow, with a count badge when it
+/// carries several.
+class TaskGhost extends StatelessWidget {
+  const TaskGhost({
+    super.key,
+    required this.title,
+    required this.status,
+    required this.type,
+    required this.width,
+    required this.count,
+  });
+
+  final String title;
+  final StatusKind status;
+  final TaskType type;
+  final double width;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = switch (type) {
+      TaskType.board =>
+        BoxStyler()
+            .padding(.all(TwSpacing.s3()))
+            .borderRadius(.all(TwRadius.lg())),
+      TaskType.list =>
+        BoxStyler()
+            .padding(
+              .symmetric(horizontal: TwSpacing.s3(), vertical: TwSpacing.s2()),
+            )
+            .constraints(.minHeight(56))
+            .borderRadius(.all(TwRadius.md())),
+    };
+    return SizedBox(
+      width: width,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Box(
+            style: look
+                .border(.all(.color(GD.border())))
+                .color(GD.card())
+                .decoration(shadowLg)
+                .alignment(.centerLeft),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: [
+                StatusCircle(status),
+                Expanded(child: Label(title, maxLines: 3, height: 24)),
+                // The "more" button's room, so the title wraps as on the
+                // card.
+                const SizedBox(width: 24, height: 24),
+              ],
+            ),
+          ),
+          if (count > 1)
+            Positioned(
+              top: -8,
+              right: -8,
+              child: Box(
+                style: BoxStyler()
+                    .constraints(.minWidth(24))
+                    .height(24)
+                    .padding(.horizontal(TwSpacing.s1_5()))
+                    .borderRadius(.all(TwRadius.full()))
+                    .color(GD.primary())
+                    .alignment(.center),
+                child: Label(
+                  '$count',
+                  size: TwText.xs,
+                  weight: semibold,
+                  color: GD.primaryForeground,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The status circle (Figma's "dot" icon: a 24pt ring, 2pt thick, filled
+/// with its color at 10%), green for Todo, orange for In Progress, purple
+/// for Done. Pressed, it runs `onPress` (the task's Done toggle).
+class StatusCircle extends StatelessWidget {
+  const StatusCircle(this.kind, {super.key, this.onPress, this.size = 24});
+
+  final StatusKind kind;
+  final VoidCallback? onPress;
+  final double size;
+
+  static ColorToken token(StatusKind kind) => switch (kind) {
+    StatusKind.todo => GD.statusTodo,
+    StatusKind.inProgress => GD.statusInProgress,
+    StatusKind.done => GD.statusDone,
+    StatusKind.other => GD.statusNone,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final color = token(kind).resolve(context);
+    final circle = Box(
+      style: BoxStyler()
+          .size(size, size)
+          .borderRadius(.all(TwRadius.full()))
+          .border(.all(.color(color).width(2)))
+          .color(color.withValues(alpha: 0.1)),
+    );
+    if (onPress == null) return circle;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      // Its own press: the task doesn't open.
+      onTap: onPress,
+      dragStartBehavior: DragStartBehavior.down,
+      child: circle,
+    );
+  }
+}
