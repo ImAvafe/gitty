@@ -99,7 +99,7 @@ class Search {
     bool matches(String s) => s.toLowerCase().contains(q);
     final sections = <(String, List<SearchResult>)>[
       (
-        'Repositories',
+        'Projects',
         [
           for (final r
               in repositories.list.value

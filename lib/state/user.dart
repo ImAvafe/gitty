@@ -10,6 +10,7 @@ import '../github/device_flow.dart' as device_flow;
 import '../github/graphql.dart';
 import '../github/native.dart';
 import 'issues.dart';
+import 'repositories.dart';
 
 class User {
   const User({required this.login, required this.id});
@@ -172,10 +173,11 @@ class UserState {
     });
   }
 
-  /// Signs out: forgets the token, here and in the Keychain, and the issues
-  /// fetched with it (the added repositories stay).
+  /// Signs out: forgets the token, here and in the Keychain, and the boards
+  /// and issues fetched with it (signing in fetches them again).
   void signOut() {
     issues.list.value = const [];
+    repositories.list.value = const [];
     _token = null;
     Keychain.delete();
     batch(() {

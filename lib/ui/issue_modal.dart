@@ -8,7 +8,7 @@ library;
 
 import 'package:flutter/widgets.dart';
 import 'package:appflowy_editor/appflowy_editor.dart' show EditorState;
-import 'package:mix/mix.dart';
+import 'package:remix/remix.dart';
 import 'package:signals/signals_flutter.dart';
 
 import '../github/api.dart' show ItemKind;
@@ -181,8 +181,10 @@ class _IssueModalState extends State<IssueModal> {
                       top: 0,
                       bottom: 0,
                       right: _sideWidth,
-                      child: Box(
-                        style: BoxStyler().width(1).color(GD.border()),
+                      child: RemixDivider(
+                        style: RemixDividerStyle()
+                            .constraints(.width(1))
+                            .color(GD.border()),
                       ),
                     ),
                   ],

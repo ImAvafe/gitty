@@ -1,6 +1,7 @@
 /// Figma "Page" (Flutter has a `Page` of its own): the selected view's title, then its issues: a repository's
-/// board ([IssuesPage]) or the Assigned list. The Assigned list scrolls
-/// under the title; a board doesn't, its columns scroll their own cards.
+/// board ([IssuesPage]), the Inbox ([InboxPage]) or the Assigned list. The
+/// lists scroll under the title; a board doesn't, its columns scroll their
+/// own cards.
 library;
 
 import 'package:flutter/widgets.dart';
@@ -13,6 +14,7 @@ import '../state/repositories.dart';
 import '../theme/gitdash_theme.dart';
 import 'common.dart';
 import 'icon.dart';
+import 'inbox_page.dart';
 import 'issues_page.dart';
 import 'task_section_list.dart';
 
@@ -64,6 +66,7 @@ class MainPage extends SignalWidget {
                   ),
                 Expanded(
                   child: switch (nav) {
+                    InboxNav() => const InboxPage(),
                     AssignedNav() => SingleChildScrollView(
                       padding: const EdgeInsets.only(right: 32, bottom: 32),
                       child: Column(

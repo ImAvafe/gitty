@@ -1,10 +1,11 @@
-/// What GitDash keeps on the device between runs: the added repositories,
-/// their GitDash Projects, which are favorites and the names they were
-/// given, and the appearance, as
+/// What GitDash keeps on the device between runs: what GitHub Projects
+/// can't hold. That is the boards' order in the sidebar and which are
+/// favorites (by their GitDash Project's node id), and the appearance, as
 /// JSON in the app's data directory (`~/Library/Application
 /// Support/io.github.imavafe.GitDash`, inside the app's sandbox
-/// container). The GitHub token is not here: it is in the Keychain
-/// (`github/native.dart`).
+/// container). Which repositories are added, and what they are called, are
+/// on GitHub (`state/repositories.dart`). The GitHub token is not here:
+/// it is in the Keychain (`github/native.dart`).
 library;
 
 import 'dart:convert';
@@ -16,65 +17,68 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 const _file = 'gitdash.json';
 
 class Saved {
-  Saved({List<SavedRepository>? repositories, this.appearance})
-    : repositories = repositories ?? [];
+  Saved({List<SavedBoard>? boards, this.appearance}) : boards = boards ?? [];
 
   factory Saved.fromJson(Map<String, dynamic> json) => Saved(
-    repositories: [
-      for (final r in (json['repositories'] as List? ?? const []))
-        SavedRepository.fromJson(r as Map<String, dynamic>),
+    boards: [
+      // `repositories` is what was saved before the boards were on GitHub.
+      for (final b
+          in (json['boards'] ?? json['repositories'] ?? const []) as List)
+        ?SavedBoard.fromJson(b as Map<String, dynamic>),
     ],
     appearance: json['appearance'] as String?,
   );
 
-  List<SavedRepository> repositories;
+  /// The boards, in the sidebar's order.
+  List<SavedBoard> boards;
 
   /// `"system"` (or null), `"light"` or `"dark"`.
   String? appearance;
 
   Map<String, dynamic> toJson() => {
-    'repositories': [for (final r in repositories) r.toJson()],
+    'boards': [for (final b in boards) b.toJson()],
     'appearance': appearance,
   };
 }
 
-class SavedRepository {
-  const SavedRepository({
-    required this.nameWithOwner,
-    required this.repositoryId,
+/// A board: its GitDash Project, and whether it is a favorite.
+class SavedBoard {
+  const SavedBoard({
     required this.projectId,
     this.favorite = false,
-    this.label,
+    this.unmarked,
   });
 
-  factory SavedRepository.fromJson(Map<String, dynamic> json) =>
-      SavedRepository(
-        nameWithOwner: json['name_with_owner'] as String,
-        repositoryId: json['repository_id'] as String,
-        projectId: json['project_id'] as String?,
-        favorite: json['favorite'] as bool? ?? false,
-        label: json['label'] as String?,
-      );
-
-  /// `owner/name`.
-  final String nameWithOwner;
-
-  /// The repository's node id.
-  final String repositoryId;
+  /// Null for one saved with no Project.
+  static SavedBoard? fromJson(Map<String, dynamic> json) {
+    final projectId = json['project_id'] as String?;
+    if (projectId == null) return null;
+    final legacy = json['name_with_owner'] as String?;
+    return SavedBoard(
+      projectId: projectId,
+      favorite: json['favorite'] as bool? ?? false,
+      unmarked: legacy == null
+          ? null
+          : (nameWithOwner: legacy, label: json['label'] as String?),
+    );
+  }
 
   /// Its GitDash Project's node id.
-  final String? projectId;
+  final String projectId;
   final bool favorite;
 
-  /// The name GitDash shows for it, if it was renamed (only in GitDash).
-  final String? label;
+  /// A board added before GitDash Projects were marked on GitHub, until it
+  /// is: its repository (`owner/name`) and the name it was given in GitDash
+  /// (which becomes its Project's title).
+  final ({String nameWithOwner, String? label})? unmarked;
 
   Map<String, dynamic> toJson() => {
-    'name_with_owner': nameWithOwner,
-    'repository_id': repositoryId,
     'project_id': projectId,
     'favorite': favorite,
-    'label': ?label,
+    if (unmarked case final u?) ...{
+      'name_with_owner': u.nameWithOwner,
+      'label': ?u.label,
+    },
   };
 }
 

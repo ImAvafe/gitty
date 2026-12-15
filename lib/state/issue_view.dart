@@ -314,6 +314,19 @@ class IssueView {
     final issue = subject();
     final t = token;
     if (issue == null || t == null) return;
+    // An Inbox draft has no repository to ask: the user is who it is for.
+    if (issue.repository.id.isEmpty) {
+      final me = userState.user.peek();
+      assignable.value = [
+        if (me != null)
+          Person(
+            id: me.id,
+            login: me.login,
+            avatarUrl: 'https://github.com/${me.login}.png',
+          ),
+      ];
+      return;
+    }
     assignable.value = const [];
     try {
       assignable.value = await details_api.assignableUsers(

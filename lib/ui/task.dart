@@ -8,6 +8,10 @@
 /// to it. Picked Tasks show it, drag together and share their menu.
 /// Command-C copies their links, or the link of the Task under the pointer.
 ///
+/// The Inbox's drafts are list rows whose circle completes them (Done ones
+/// don't show there: a draft is open or done); their menu, and dragging them onto a sidebar board,
+/// move them to a board as issues.
+///
 /// A board's issues ([IssueTask]) and the issue modal's sub-issues
 /// ([SubIssueTask]) are Tasks; a [TaskModel] says what one shows and what
 /// its circle, menu and drag do.
@@ -43,6 +47,7 @@ class Group {
     required this.urls,
     required this.setDone,
     required this.delete,
+    this.moveTo = const [],
   });
 
   final int count;
@@ -58,7 +63,13 @@ class Group {
 
   /// Deletes them all.
   final VoidCallback delete;
+
+  /// The boards they move to (Inbox drafts), each with what moves them.
+  final List<MoveTarget> moveTo;
 }
+
+/// A board a task moves to from its menu: its name and what moves it.
+typedef MoveTarget = (String, VoidCallback);
 
 /// What a Task shows and does.
 class TaskModel {
@@ -73,6 +84,7 @@ class TaskModel {
     required this.extend,
     required this.group,
     required this.delete,
+    this.moveTo,
   });
 
   final String title;
@@ -100,6 +112,10 @@ class TaskModel {
   /// acts on.
   final Group? Function() group;
   final VoidCallback delete;
+
+  /// The boards it moves to (an Inbox draft), asked for when its menu
+  /// opens; null for others.
+  final List<MoveTarget> Function()? moveTo;
 }
 
 /// A board's issue, as a card (dragged to another column) or a list row.
@@ -109,6 +125,22 @@ class IssueTask extends StatelessWidget {
   final Issue issue;
   final TaskType type;
 
+  bool get _inInbox => issue.repo == RepoId.inbox;
+
+  /// The boards Inbox drafts `ids` move to: every added one, in the
+  /// sidebar's order.
+  static List<MoveTarget> _moveTargets(List<IssueId> ids) => [
+    for (final board in repositories.list.peek())
+      if (board.projectId != null)
+        (
+          board.title,
+          () {
+            selection.clear();
+            issues.moveToBoard(ids, board.id);
+          },
+        ),
+  ];
+
   TaskModel _model() {
     final Issue(:id, :repo) = issue;
     bool done(Issue i) => StatusKind.of(i.status) == StatusKind.done;
@@ -117,6 +149,9 @@ class IssueTask extends StatelessWidget {
       status: StatusKind.of(issue.status),
       url: () => issues.find(id)?.url,
       open: () => issueView.show(id),
+      // An Inbox draft completes with a press (and leaves the Inbox).
+      toggle: _inInbox ? () => issues.toggleDone(id) : null,
+      moveTo: _inInbox && !issue.isPending ? () => _moveTargets([id]) : null,
       delete: () => issues.delete(id),
       selected: () => selection.hasIssue(id),
       pick: () => selection.toggleIssue(id),
@@ -139,6 +174,12 @@ class IssueTask extends StatelessWidget {
               issues.delete(i);
             }
           },
+          moveTo: _inInbox
+              ? _moveTargets([
+                  for (final i in picked)
+                    if (!i.isPending) i.id,
+                ])
+              : const [],
         );
       },
     );
@@ -148,6 +189,7 @@ class IssueTask extends StatelessWidget {
   Widget build(BuildContext context) {
     final model = _model();
     if (type == TaskType.list) {
+      if (_inInbox && !issue.isPending) return _inboxRow(model);
       return TaskRow(model: model, type: TaskType.list);
     }
     final Issue(:id, :repo) = issue;
@@ -188,6 +230,45 @@ class IssueTask extends StatelessWidget {
                 );
               },
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+extension on IssueTask {
+  /// An Inbox draft's row, which drags onto a sidebar board.
+  Widget _inboxRow(TaskModel model) {
+    final id = issue.id;
+    return LayoutBuilder(
+      builder: (context, constraints) => Draggable<IssueId>(
+        data: id,
+        dragAnchorStrategy: childDragAnchorStrategy,
+        onDragStarted: () => inboxDrag.start(id),
+        onDragUpdate: (details) => inboxDrag.update(details.globalPosition),
+        onDragEnd: (_) => inboxDrag.end(_pointer),
+        feedback: TaskGhost(
+          title: issue.title,
+          status: StatusKind.of(issue.status),
+          type: TaskType.list,
+          width: constraints.maxWidth,
+          count: inboxDrag.group(id).length,
+        ),
+        child: Listener(
+          onPointerMove: (event) => _pointer = event.position,
+          child: SignalBuilder(
+            builder: (context) {
+              final dragged = inboxDrag.dragging.value;
+              final faded =
+                  dragged != null &&
+                  (dragged == id ||
+                      (selection.hasIssue(dragged) && selection.hasIssue(id)));
+              return Opacity(
+                opacity: faded ? 0.4 : 1,
+                child: TaskRow(model: model, type: TaskType.list),
+              );
+            },
           ),
         ),
       ),
@@ -298,11 +379,13 @@ class SubIssueTask extends StatelessWidget {
 
 /// The cards in the order the view of `type` shows them, for a
 /// Shift-click's range: a board (`repo`'s) column by column, left to right,
-/// each top to bottom; the Assigned list repository by repository.
+/// each top to bottom; the Inbox top to bottom; the Assigned list
+/// repository by repository.
 List<IssueId> _shownOrder(RepoId repo, TaskType type) {
   final groups = untracked(
     () => switch (type) {
       TaskType.board => issues.board(repo),
+      TaskType.list when repo == RepoId.inbox => [('', issues.inbox())],
       TaskType.list => issues.assigned(),
     },
   );
@@ -433,7 +516,7 @@ class _TaskRowState extends State<TaskRow> {
     if (model.group() case final group?) return _groupMenu(group);
     return [
       MenuItem('Open', icon: Icons.open, onSelect: model.open),
-      // Drafts have no page, and a new issue none until GitHub has made it.
+      // A new issue or draft has none until GitHub has made it.
       if (model.url() case final url?) ...[
         MenuItem(
           'Open on GitHub',
@@ -442,6 +525,7 @@ class _TaskRowState extends State<TaskRow> {
         ),
         MenuItem('Copy link', onSelect: () => copyLinks([url])),
       ],
+      ..._moveEntries(model.moveTo?.call() ?? const []),
       const MenuSeparator(),
       MenuItem(
         'Delete',
@@ -475,6 +559,7 @@ class _TaskRowState extends State<TaskRow> {
             : 'Copy ${group.urls.length} links',
         onSelect: () => copyLinks(group.urls),
       ),
+    ..._moveEntries(group.moveTo),
     const MenuSeparator(),
     MenuItem(
       'Delete ${group.count} tasks',
@@ -491,6 +576,16 @@ class _TaskRowState extends State<TaskRow> {
     ),
   ];
 }
+
+/// "Move to" and the boards a task moves to, if there are any.
+List<MenuEntry> _moveEntries(List<MoveTarget> targets) => [
+  if (targets.isNotEmpty) ...[
+    const MenuSeparator(),
+    const MenuTitle('Move to'),
+    for (final (name, move) in targets)
+      MenuItem(name, icon: Icons.book, onSelect: move),
+  ],
+];
 
 /// The Task under the pointer, if any.
 _TaskRowState? _underPointer;

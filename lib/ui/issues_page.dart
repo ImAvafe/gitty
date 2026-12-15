@@ -74,7 +74,7 @@ class _ProjectGone extends StatelessWidget {
             weight: semibold,
           ),
           Label(
-            '“$name - GitDash” is no longer on GitHub. Remove $name from '
+            "$name's GitHub Project is gone. Remove $name from "
             'GitDash? You can add it again later to make a new Project.',
             weight: medium,
             color: GD.mutedForeground,

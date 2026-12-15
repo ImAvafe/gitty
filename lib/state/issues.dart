@@ -69,7 +69,8 @@ class Issue {
   final String status;
   final bool assignedToMe;
 
-  /// Its issue or pull request's web page; null for a draft.
+  /// Its web page: its issue's or pull request's, or a draft's item on its
+  /// Project; null until GitHub has made it.
   final String? url;
 
   /// What it is on GitHub.
@@ -262,7 +263,7 @@ class Issues {
   }
 
   /// Opens an issue titled `title` in `repo`, with `status` (a column's),
-  /// and puts it on the board.
+  /// and puts it on the board. On the Inbox, it is a draft.
   Future<void> add(RepoId repo, String status, String title) async {
     title = title.trim();
     final repository = repositories.find(repo);
@@ -285,22 +286,29 @@ class Issues {
         status: status,
         assignedToMe: false,
         url: null,
-        kind: ItemKind.issue,
+        kind: repository.isInbox ? ItemKind.draftIssue : ItemKind.issue,
         itemId: null,
         contentId: '',
       ),
     ];
-    final api.NewIssue issue;
+    final String content;
+    final String? url;
     final String item;
     try {
-      issue = await api.createIssue(t, repository.repositoryId, title);
-      item = await api.addItem(t, projectId, issue.id);
+      if (repository.isInbox) {
+        final draft = await api.addDraftIssue(t, projectId, title);
+        (content, url, item) = (draft.draftId, draft.url, draft.itemId);
+      } else {
+        final issue = await api.createIssue(t, repository.repositoryId, title);
+        item = await api.addItem(t, projectId, issue.id);
+        (content, url) = (issue.id, issue.url);
+      }
     } on GitHubError catch (e) {
       list.value = list.peek().where((i) => i.id != id).toList();
-      repositories.fail('Could not open "$title": $e');
+      repositories.fail('Could not add "$title": $e');
       return;
     }
-    _updateIssue(id, (i) => i.copyWith(contentId: issue.id, url: issue.url));
+    _updateIssue(id, (i) => i.copyWith(contentId: content, url: url));
     // What GitHub has: the new item ends its Project with no Status.
     final synced = _Place(title, noStatus, previous);
     try {
@@ -312,7 +320,11 @@ class Issues {
     // Deleted while GitHub was making it.
     if (find(id) == null) {
       try {
-        await api.deleteIssue(t, issue.id);
+        if (repository.isInbox) {
+          await api.deleteItem(t, projectId, item);
+        } else {
+          await api.deleteIssue(t, content);
+        }
       } on GitHubError catch (e) {
         repositories.fail('Could not delete a new issue: $e');
         repositories.refreshOne(repo);
@@ -562,6 +574,80 @@ class Issues {
           all.where((i) => i.repo == repo && i.status == status).toList(),
         ),
     ];
+  }
+
+  /// The Inbox: its open drafts (any not Done: completed ones don't show),
+  /// in its Project's order.
+  List<Issue> inbox() => [
+    for (final i in list.value)
+      if (i.repo == RepoId.inbox && StatusKind.of(i.status) != StatusKind.done)
+        i,
+  ];
+
+  /// The Status a new Inbox draft gets: its Todo option ([noStatus] until
+  /// the Inbox is fetched).
+  String inboxOpenStatus() =>
+      repositories
+          .find(RepoId.inbox)
+          ?.statuses
+          .where((s) => StatusKind.of(s.name) == StatusKind.todo)
+          .firstOrNull
+          ?.name ??
+      noStatus;
+
+  /// Moves Inbox drafts (`ids`) to `target`'s board as issues in its
+  /// repository: each is made an issue (keeping its title, description and
+  /// assignees), put on the board in the Status of the same name (else its
+  /// first Todo one, else none) and taken out of the Inbox. They leave the
+  /// Inbox at once; one GitHub refuses comes back.
+  Future<void> moveToBoard(List<IssueId> ids, RepoId target) async {
+    final inbox = repositories.find(RepoId.inbox);
+    final board = repositories.find(target);
+    final t = token;
+    final inboxProject = inbox?.projectId;
+    final boardProject = board?.projectId;
+    if (board == null || board.isInbox || t == null) return;
+    if (inboxProject == null || boardProject == null) return;
+    final moving = [
+      for (final id in ids)
+        if (find(id) case final draft?
+            when draft.repo == RepoId.inbox && !draft.isPending)
+          draft,
+    ];
+    if (moving.isEmpty) return;
+    final gone = {for (final d in moving) d.id};
+    list.value = list.peek().where((i) => !gone.contains(i.id)).toList();
+    var anyMoved = false;
+    for (final draft in moving) {
+      var converted = false;
+      final status =
+          board.statusOption(draft.status) ??
+          board.statuses
+              .where((s) => StatusKind.of(s.name) == StatusKind.todo)
+              .firstOrNull;
+      try {
+        final issue = await api.convertDraft(
+          t,
+          draft.itemId!,
+          board.repositoryId,
+        );
+        converted = anyMoved = true;
+        // It is an issue now: if what follows fails, it is still one, so it
+        // doesn't come back to the Inbox as a draft.
+        final item = await api.addItem(t, boardProject, issue);
+        if (board.statusField case final field? when status != null) {
+          await api.setItemStatus(t, boardProject, item, field, status.id);
+        }
+        await api.deleteItem(t, inboxProject, draft.itemId!);
+      } on GitHubError catch (e) {
+        if (!converted) list.value = [...list.peek(), draft];
+        repositories.fail(
+          'Could not move "${draft.title}" to ${board.title}: $e',
+        );
+        repositories.refreshOne(RepoId.inbox);
+      }
+    }
+    if (anyMoved) repositories.refreshOne(target);
   }
 
   /// The issues assigned to the user, by repository (those with any).

@@ -118,7 +118,7 @@ class _Menus extends SignalWidget {
               ],
             ),
           _Section(
-            title: 'Repositories',
+            title: 'Projects',
             button: IconButton(
               Icons.add,
               size: 16,
@@ -143,7 +143,7 @@ class _Menus extends SignalWidget {
               child: const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 12),
                 child: Label(
-                  'Add a repository to see its board.',
+                  'Add a project to see its board.',
                   size: TwText.sm,
                   color: GD.mutedForeground,
                 ),
@@ -232,6 +232,21 @@ class _Sortable extends StatelessWidget {
           clipBehavior: Clip.none,
           children: [
             child,
+            // An Inbox draft dragged over it: a drop moves it here.
+            Positioned.fill(
+              child: IgnorePointer(
+                child: SignalBuilder(
+                  builder: (context) => inboxDrag.target.value == (section, id)
+                      ? Box(
+                          style: BoxStyler()
+                              .borderRadius(.all(TwRadius.lg()))
+                              .border(.all(.color(GD.ring())))
+                              .color(GD.dropTarget()),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ),
+            ),
             Positioned(
               left: 0,
               right: 0,

@@ -98,6 +98,30 @@ void _seed() {
     issue(site, 'Write the GitDash launch post', 'Todo', me: true),
     issue(site, 'Dark mode', 'Done'),
   ];
+  repositories.inbox.value = Repository.inbox('PI').copyWith(
+    statusField: 'F',
+    statuses: const [
+      StatusOption(id: '1', name: 'Todo'),
+      StatusOption(id: '3', name: 'Done'),
+    ],
+  );
+  Issue draft(String title, String status) => Issue(
+    id: IssueId(++n),
+    repo: RepoId.inbox,
+    title: title,
+    status: status,
+    assignedToMe: false,
+    url: 'https://github.com/users/ImAvafe/projects/9?pane=issue&itemId=$n',
+    kind: ItemKind.draftIssue,
+    itemId: 'I$n',
+    contentId: 'D$n',
+  );
+  issues.list.value = [
+    ...issues.list.value,
+    draft('Try a menu bar timer', 'Todo'),
+    draft('Sketch the Inbox icon', noStatus),
+    draft('Read the Projects API docs', 'Done'),
+  ];
   userState.user.value = const User(login: 'ImAvafe', id: 'U1');
   userState.signIn.value = const SignedIn();
   navigation.selected.value = FavoriteNav(gitdash);
@@ -354,6 +378,47 @@ void main() {
     expect((issueView.open.value as CardShown?)?.id, const IssueId(5));
   });
 
+  testWidgets('the Inbox lists its open drafts, not done ones; a circle '
+      'completes one; its menu moves it to a board', (tester) async {
+    _seed();
+    navigation.selected.value = const InboxNav();
+    await _pump(tester);
+    expect(find.text('Try a menu bar timer'), findsOneWidget);
+    expect(find.text('Sketch the Inbox icon'), findsOneWidget);
+    expect(find.text('Read the Projects API docs'), findsNothing);
+    // One list: no section titles, one add button.
+    expect(find.text('Todo'), findsNothing);
+    expect(find.text('Add task'), findsOneWidget);
+
+    await tester.tap(
+      find.text('Sketch the Inbox icon'),
+      buttons: kSecondaryButton,
+    );
+    await tester.pump();
+    expect(find.text('Move to'), findsOneWidget);
+    expect(find.text('avafe.dev'), findsNWidgets(2));
+    expect(find.text('Open on GitHub'), findsOneWidget);
+    await tester.tap(find.text('Copy link'));
+    await tester.pump();
+    expect(
+      clipboard,
+      startsWith('https://github.com/users/ImAvafe/projects/9'),
+    );
+
+    const title = 'Try a menu bar timer';
+    final row = find.ancestor(
+      of: find.text(title),
+      matching: find.byType(TaskRow),
+    );
+    await tester.tap(
+      find.descendant(of: row, matching: find.byType(StatusCircle)),
+    );
+    await tester.pump();
+    expect(find.text(title), findsNothing);
+    final done = issues.list.value.where((i) => i.title == title).single;
+    expect(done.status, 'Done');
+  });
+
   testWidgets('Command-Z undoes a move or a rename; Command-Shift-Z redoes '
       'it', (tester) async {
     _seed();
@@ -391,7 +456,9 @@ void main() {
     expect(issues.find(const IssueId(2))?.title, 'Notify on mentions');
   });
 
-  testWidgets('a repository is renamed in GitDash only', (tester) async {
+  testWidgets('a repository is renamed, the repository keeping its name', (
+    tester,
+  ) async {
     _seed();
     await _pump(tester);
     await tester.tap(find.text('avafe.dev'), buttons: kSecondaryButton);
@@ -405,7 +472,7 @@ void main() {
     expect(find.text('avafe.dev'), findsNothing);
     final repo = repositories.find(RepoId.of('ImAvafe/avafe.dev'))!;
     expect(repo.nameWithOwner, 'ImAvafe/avafe.dev');
-    expect(store.load().repositories.last.label, 'Website');
+    expect(repo.label, 'Website');
 
     // A blank name gives it its own back.
     repositories.rename(repo.id, ' ');

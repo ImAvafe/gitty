@@ -5,7 +5,9 @@
 ///   follows the pointer, the card stays faded in its place, the column
 ///   under the pointer lights up and a green line shows where it lands;
 /// - a sub-issue row up or down the issue modal's list ([RowReorder]);
-/// - a sidebar repository row up or down its section ([SidebarDrag]).
+/// - a sidebar repository row up or down its section ([SidebarDrag]);
+/// - an Inbox draft onto a sidebar board, to move it there as an issue
+///   ([InboxDrag]): the board's row under the pointer lights up.
 ///
 /// A task picked with others ([selection]) drags them all: they land
 /// together, in their shown order. Columns, cards and rows are measured
@@ -296,6 +298,12 @@ class SidebarDrag {
 
   void unregister(Object owner) => _rows.remove(owner);
 
+  /// The rows on screen, measured now.
+  List<(Section, RepoId, Rect)> _rects() => [
+    for (final (section, repo, key) in _rows.values)
+      if (_measure(key) case final rect?) (section, repo, rect),
+  ];
+
   List<(RepoId, double)> _tops = const [];
 
   void start(Section section, RepoId id) {
@@ -365,5 +373,59 @@ class _DragRegistrationState extends State<DragRegistration> {
   void dispose() {
     widget.unregister(this);
     super.dispose();
+  }
+}
+
+final inboxDrag = InboxDrag._();
+
+/// An Inbox draft (and those picked with it) being dragged onto a sidebar
+/// board.
+class InboxDrag {
+  InboxDrag._();
+
+  /// The draft being dragged, if one is.
+  final dragging = signal<IssueId?>(null);
+
+  /// The sidebar row under the pointer: the board a drop moves it to.
+  final target = signal<(Section, RepoId)?>(null);
+
+  // Measured when the drag starts.
+  List<IssueId> _group = const [];
+  List<(Section, RepoId, Rect)> _rows = const [];
+
+  /// What dragging `issue` moves: the drafts picked with it, in the
+  /// Inbox's order, or `issue` alone.
+  List<IssueId> group(IssueId issue) => boardDrag.group(RepoId.inbox, issue);
+
+  void start(IssueId issue) {
+    _group = group(issue);
+    _rows = sidebarDrag._rects();
+    dragging.value = issue;
+  }
+
+  (Section, RepoId)? _rowAt(Offset pointer) {
+    for (final (section, repo, rect) in _rows) {
+      if (rect.contains(pointer)) return (section, repo);
+    }
+    return null;
+  }
+
+  void update(Offset pointer) {
+    if (dragging.peek() == null) return;
+    final row = _rowAt(pointer);
+    if (target.peek() != row) target.value = row;
+  }
+
+  void end(Offset pointer) {
+    final row = _rowAt(pointer);
+    final group = _group;
+    batch(() {
+      target.value = null;
+      dragging.value = null;
+    });
+    if (row == null) return;
+    // They leave the Inbox: nothing stays picked.
+    selection.clear();
+    issues.moveToBoard(group, row.$2);
   }
 }

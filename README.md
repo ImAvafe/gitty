@@ -1,7 +1,7 @@
 # GitDash
 
 Your GitHub Projects as boards, on macOS. Each repository you add gets a
-GitHub Project ("{name} - GitDash") whose Status columns GitDash shows as a
+GitHub Project, titled with its name, whose Status columns GitDash shows as a
 board you can drag cards across. GitDash talks to GitHub directly; your token
 stays in your Keychain.
 
@@ -22,7 +22,11 @@ flutter run -d macos
 - `lib/github/`: GitHub's GraphQL API, device-flow sign-in, and the native
   bridge (Keychain, links, appearance) in `macos/Runner/MainFlutterWindow.swift`.
 - `lib/state/`: the app's state as signals (sign-in, repositories, issues,
-  the issue view, search, navigation, preferences), saved to
+  the issue view, search, navigation, preferences). GitHub is the source of
+  truth: a board is a Project whose short description is `GitDash board for
+  owner/name`, its name is the Project's title, and removing it closes the
+  Project. Only what GitHub can't hold (the sidebar's order, favorites and
+  the appearance) is saved, to
   `~/Library/Containers/io.github.imavafe.gitdash/…/gitdash.json`.
 - `lib/theme/`: Tailwind tokens and GitDash's colors, as a `MixScope`.
 - `lib/ui/`: the interface, one file per Figma component.

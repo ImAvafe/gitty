@@ -5,7 +5,7 @@ library;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:mix/mix.dart';
+import 'package:remix/remix.dart';
 
 import '../theme/gitdash_theme.dart';
 import 'common.dart';
@@ -159,9 +159,11 @@ class _PanelState extends State<_Panel> {
         color: GD.mutedForeground,
       ),
     ),
-    MenuSeparator() => Box(
-      style: BoxStyler().padding(.vertical(4)).height(9).alignment(.center),
-      child: Box(style: BoxStyler().height(1).color(GD.secondaryHover())),
+    MenuSeparator() => RemixDivider(
+      style: RemixDividerStyle()
+          .thickness(1)
+          .margin(.vertical(4))
+          .color(GD.secondaryHover()),
     ),
     MenuItem() => _item(entry),
   };

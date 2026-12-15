@@ -1,4 +1,5 @@
-/// Figma "AddTaskButton": "Add issue" under a board column. Pressed, it
+/// Figma "AddTaskButton": "Add issue" under a board column ("Add task"
+/// under the Inbox's list, which adds an open draft). Pressed, it
 /// turns into a title field: Return opens the issue on GitHub in that
 /// column and clears the field for the next one; Escape, or leaving it
 /// empty, puts the button back.
@@ -61,6 +62,8 @@ class _AddTaskButtonState extends State<AddTaskButton> {
       .padding(.symmetric(horizontal: TwSpacing.s3(), vertical: TwSpacing.s2()))
       .borderRadius(.all(TwRadius.lg()));
 
+  bool get _inbox => widget.repo == RepoId.inbox;
+
   @override
   Widget build(BuildContext context) {
     if (!_editing) {
@@ -68,11 +71,15 @@ class _AddTaskButtonState extends State<AddTaskButton> {
         mouseCursor: buttonCursor,
         onPress: () => setState(() => _editing = true),
         style: _row.onHovered(.color(GD.accent())),
-        child: const Row(
+        child: Row(
           spacing: 8,
           children: [
-            GitIcon(Icons.add),
-            Label('Add issue', weight: medium, color: GD.mutedForeground),
+            const GitIcon(Icons.add),
+            Label(
+              _inbox ? 'Add task' : 'Add issue',
+              weight: medium,
+              color: GD.mutedForeground,
+            ),
           ],
         ),
       );
@@ -93,7 +100,7 @@ class _AddTaskButtonState extends State<AddTaskButton> {
             child: GitTextField(
               controller: _draft,
               focusNode: _focus,
-              hint: 'Issue title',
+              hint: _inbox ? 'Task title' : 'Issue title',
               autofocus: true,
               // A long title wraps as it will on the card; Return still
               // opens it.

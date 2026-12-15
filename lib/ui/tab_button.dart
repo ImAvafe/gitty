@@ -170,14 +170,14 @@ class _TabButtonState extends State<TabButton> {
       ),
       const MenuSeparator(),
       MenuItem(
-        'Remove repository',
+        'Remove project',
         icon: Icons.delete,
         destructive: true,
         onSelect: () => confirm(
           title: 'Remove ${repo.title}?',
           message:
-              'Its board leaves GitDash; its GitHub Project stays. You can '
-              'add it again later.',
+              'Its GitHub Project is closed, with its issues kept. Adding it '
+              'again reopens it.',
           action: 'Remove',
           onConfirm: () => repositories.remove(id),
         ),

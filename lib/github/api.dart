@@ -130,12 +130,173 @@ class ProjectRef {
   final bool closed;
 }
 
-/// The title of a repository's GitDash Project: `{repo name} - GitDash`.
-String gitdashProjectTitle(String nameWithOwner) =>
+/// What GitDash titled a repository's Project before Projects were marked
+/// (`{repo name} - GitDash`): how one of those is found, to mark it.
+String _unmarkedTitle(String nameWithOwner) =>
     '${nameWithOwner.split('/').last} - GitDash';
 
-/// The open Project titled `title` exactly that `owner` (a user's or an
-/// organization's node id) has, if there is one.
+/// What a GitDash Project's short description starts with, before its
+/// repository's `owner/name`: what makes a Project a GitDash board, and for
+/// which repository, whatever it is titled.
+const _marker = 'GitDash board for ';
+
+/// The short description that marks a Project as `nameWithOwner`'s board.
+String gitdashDescription(String nameWithOwner) => '$_marker$nameWithOwner';
+
+/// The repository (`owner/name`) a Project with `description` is the
+/// GitDash board of, or null if it is not one.
+String? markedRepository(String? description) {
+  if (description == null || !description.startsWith(_marker)) return null;
+  final name = description
+      .substring(_marker.length)
+      .trim()
+      .split(RegExp(r'\s'))[0];
+  return RegExp(r'^[\w.-]+/[\w.-]+$').hasMatch(name) ? name : null;
+}
+
+/// A GitDash Project: a Project marked as a repository's board.
+class GitdashProject {
+  const GitdashProject({
+    required this.id,
+    required this.title,
+    required this.closed,
+    required this.nameWithOwner,
+    required this.repositoryId,
+  });
+
+  /// Its node id.
+  final String id;
+  final String title;
+
+  /// A closed one is a board removed from GitDash.
+  final bool closed;
+
+  /// Its repository, `owner/name`.
+  final String nameWithOwner;
+
+  /// Its repository's node id; null if the token cannot see it.
+  final String? repositoryId;
+}
+
+/// The GitDash Projects `owner` (a user's or an organization's node id)
+/// has, open and closed.
+Future<List<GitdashProject>> _ownerProjects(String token, String owner) async {
+  const q = r'''query($owner: ID!, $after: String) {
+  node(id: $owner) {
+    ... on ProjectV2Owner {
+      projectsV2(first: 100, after: $after) {
+        nodes {
+          id title closed shortDescription
+          repositories(first: 20) { nodes { id nameWithOwner } }
+        }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+}''';
+  final nodes = await _paginate(token, q, {
+    'owner': owner,
+  }, (data) => data['node']?['projectsV2'] as Json?);
+  return [for (final node in nodes) ?await _gitdashProject(token, node)];
+}
+
+/// The GitDash Project `node` is, or null if it is not one.
+Future<GitdashProject?> _gitdashProject(String token, Json node) async {
+  final repository = markedRepository(node['shortDescription'] as String?);
+  if (repository == null) return null;
+  // Its repository is linked to it when they have the same owner; else it
+  // is looked up.
+  final linked = [
+    for (final r in (node['repositories']?['nodes'] as List? ?? const []))
+      if (r is Json && r['nameWithOwner'] == repository) r['id'] as String,
+  ];
+  return GitdashProject(
+    id: node['id'] as String,
+    title: node['title'] as String,
+    closed: node['closed'] as bool? ?? false,
+    nameWithOwner: repository,
+    repositoryId: linked.firstOrNull ?? await _repositoryId(token, repository),
+  );
+}
+
+/// The node id of the repository `nameWithOwner`, if the token can see it.
+Future<String?> _repositoryId(String token, String nameWithOwner) async {
+  final [owner, name] = nameWithOwner.split('/');
+  try {
+    final data = await query(
+      token,
+      r'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { id } }',
+      {'owner': owner, 'name': name},
+    );
+    return data['repository']?['id'] as String?;
+  } on OtherError catch (error) {
+    developer.log('$nameWithOwner: not found: $error', name: 'gitdash');
+    return null;
+  }
+}
+
+/// The node ids of the user's organizations.
+Future<List<String>> _organizations(String token) async {
+  const q = r'''query($after: String) {
+  viewer {
+    organizations(first: 100, after: $after) {
+      nodes { id }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}''';
+  final nodes = await _paginate(
+    token,
+    q,
+    {},
+    (data) => data['viewer']?['organizations'] as Json?,
+  );
+  return [for (final node in nodes) node['id'] as String];
+}
+
+/// The boards added to GitDash: the open GitDash Projects of the user
+/// (`viewerId`) and of their organizations, one per repository (the first
+/// found). Those whose repository the token cannot see are left out.
+Future<List<GitdashProject>> gitdashProjects(
+  String token,
+  String viewerId,
+) async {
+  final found = <String, GitdashProject>{};
+  for (final owner in [viewerId, ...await _organizations(token)]) {
+    for (final project in await _ownerProjects(token, owner)) {
+      if (project.closed || project.repositoryId == null) continue;
+      found.putIfAbsent(project.nameWithOwner, () => project);
+    }
+  }
+  return found.values.toList();
+}
+
+/// Changes a Project's title, short description, or whether it is closed.
+Future<void> updateProject(
+  String token,
+  String projectId, {
+  String? title,
+  String? shortDescription,
+  bool? closed,
+}) async {
+  await query(
+    token,
+    r'''mutation($input: UpdateProjectV2Input!) {
+  updateProjectV2(input: $input) { projectV2 { id } }
+}''',
+    {
+      'input': {
+        'projectId': projectId,
+        'title': ?title,
+        'shortDescription': ?shortDescription,
+        'closed': ?closed,
+      },
+    },
+  );
+}
+
+/// The open, unmarked Project titled `title` exactly that `owner` (a
+/// user's or an organization's node id) has, if there is one.
 Future<ProjectRef?> findProject(
   String token,
   String owner,
@@ -143,12 +304,16 @@ Future<ProjectRef?> findProject(
 ) async {
   const q = r'''query($owner: ID!, $title: String!) {
   node(id: $owner) {
-    ... on ProjectV2Owner { projectsV2(first: 20, query: $title) { nodes { id title number closed } } }
+    ... on ProjectV2Owner { projectsV2(first: 20, query: $title) { nodes { id title number closed shortDescription } } }
   }
 }''';
   final data = await query(token, q, {'owner': owner, 'title': title});
   final nodes = (data['node']?['projectsV2']?['nodes'] as List?) ?? const [];
   for (final node in nodes.whereType<Json>()) {
+    // One marked as a board is another repository's.
+    if (markedRepository(node['shortDescription'] as String?) != null) {
+      continue;
+    }
     final project = ProjectRef.fromJson(node);
     if (project.title == title && !project.closed) return project;
   }
@@ -174,26 +339,57 @@ Future<ProjectRef> _createProject(
   return ProjectRef.fromJson(data['createProjectV2']['projectV2'] as Json);
 }
 
-/// Makes `repository`'s GitDash Project, or finds the one made before,
-/// titled `{repo name} - GitDash`. An organization's repository gets a
-/// Project of the organization's (a Project links only to its owner's
-/// repositories), or the user's if they may not make one there; anyone
-/// else's, the user's. It is linked to the repository when GitHub allows
-/// it and has the repository's open issues on it. GitHub gives a new
-/// Project its default Status field (Todo, In Progress, Done); GitDash
-/// puts Backburner before them.
-Future<ProjectRef> ensureGitdashProject(
+/// Makes `repository`'s GitDash Project, or finds the one made before: one
+/// marked as its board (reopened if it was closed, when the board was
+/// removed), else an unmarked one titled `{repo name} - GitDash` (made
+/// before Projects were marked), which is marked now and titled with the
+/// repository's name. An organization's repository gets a Project of the
+/// organization's (a Project links only to its owner's repositories), or
+/// the user's if they may not make one there; anyone else's, the user's. A
+/// new one is titled with the repository's name, marked, linked to the repository when GitHub allows it, and has the
+/// repository's open issues on it. GitHub gives a new Project its default
+/// Status field (Todo, In Progress, Done); GitDash puts Backburner before
+/// them.
+Future<GitdashProject> ensureGitdashProject(
   String token,
   String viewerId,
   RepositoryRef repository,
 ) async {
-  final title = gitdashProjectTitle(repository.nameWithOwner);
+  final name = repository.nameWithOwner;
   final organization = repository.ownerKind == 'Organization'
       ? repository.ownerId
       : null;
-  for (final owner in [?organization, viewerId]) {
-    final found = await findProject(token, owner, title);
-    if (found != null) return found;
+  final owners = [?organization, viewerId];
+  GitdashProject made(String id, String title) => GitdashProject(
+    id: id,
+    title: title,
+    closed: false,
+    nameWithOwner: name,
+    repositoryId: repository.id,
+  );
+
+  // Marked ones, open ones first.
+  final marked = [
+    for (final owner in owners)
+      for (final project in await _ownerProjects(token, owner))
+        if (project.nameWithOwner == name) project,
+  ]..sort((a, b) => (a.closed ? 1 : 0) - (b.closed ? 1 : 0));
+  if (marked.firstOrNull case final project?) {
+    if (project.closed) await updateProject(token, project.id, closed: false);
+    return made(project.id, project.title);
+  }
+
+  final title = name.split('/').last;
+  for (final owner in owners) {
+    final found = await findProject(token, owner, _unmarkedTitle(name));
+    if (found == null) continue;
+    await updateProject(
+      token,
+      found.id,
+      title: title,
+      shortDescription: gitdashDescription(name),
+    );
+    return made(found.id, title);
   }
 
   ProjectRef project;
@@ -210,6 +406,11 @@ Future<ProjectRef> ensureGitdashProject(
   } else {
     project = await _createProject(token, viewerId, title);
   }
+  await updateProject(
+    token,
+    project.id,
+    shortDescription: gitdashDescription(name),
+  );
 
   // Shows the Project on the repository's Projects tab; refused when the
   // Project's owner is not the repository's, which is fine.
@@ -222,32 +423,140 @@ Future<ProjectRef> ensureGitdashProject(
       {'project': project.id, 'repo': repository.id},
     );
   } on GitHubError catch (error) {
-    developer.log(
-      '$title: not linked to ${repository.nameWithOwner}: $error',
-      name: 'gitdash',
-    );
+    developer.log('$title: not linked to $name: $error', name: 'gitdash');
   }
 
-  // A Project found above was made before, and keeps its columns.
   try {
     await _addBackburner(token, project.id);
   } on GitHubError catch (error) {
     developer.log('$title: no Backburner column: $error', name: 'gitdash');
   }
 
-  for (final issue in await _openIssueIds(token, repository.nameWithOwner)) {
+  for (final issue in await _openIssueIds(token, name)) {
     await addItem(token, project.id, issue);
   }
-  return project;
+  return made(project.id, project.title);
+}
+
+/// The short description that marks a Project as the user's GitDash Inbox.
+const inboxDescription = 'GitDash inbox';
+
+/// The user's Inbox Project: theirs (`viewerId`), linked to no repository,
+/// marked by [inboxDescription] (reopened if it was closed). Made if there
+/// is none, titled Inbox. Its drafts are open or done: its Status options
+/// are made Todo and Done ([_openOrDone]).
+Future<String> ensureInbox(String token, String viewerId) async {
+  const q = r'''query($owner: ID!, $after: String) {
+  node(id: $owner) {
+    ... on ProjectV2Owner {
+      projectsV2(first: 100, after: $after) {
+        nodes { id closed shortDescription }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+}''';
+  final nodes = await _paginate(token, q, {
+    'owner': viewerId,
+  }, (data) => data['node']?['projectsV2'] as Json?);
+  final inboxes =
+      [
+        for (final node in nodes)
+          if ((node['shortDescription'] as String?)?.trim() == inboxDescription)
+            node,
+      ]..sort(
+        (a, b) => (a['closed'] == true ? 1 : 0) - (b['closed'] == true ? 1 : 0),
+      );
+  final String id;
+  if (inboxes.firstOrNull case final inbox?) {
+    id = inbox['id'] as String;
+    if (inbox['closed'] == true) await updateProject(token, id, closed: false);
+  } else {
+    id = (await _createProject(token, viewerId, 'Inbox')).id;
+    await updateProject(token, id, shortDescription: inboxDescription);
+  }
+  try {
+    await _openOrDone(token, id);
+  } on GitHubError catch (error) {
+    developer.log(
+      'Inbox: Status not set to Todo and Done: $error',
+      name: 'gitdash',
+    );
+  }
+  return id;
+}
+
+/// A new draft issue on a Project: its item's node id, the draft's, and
+/// its web page ([draftUrl]).
+typedef NewDraft = ({String itemId, String draftId, String? url});
+
+/// A draft's web page: its item, open in its Project's side panel
+/// (`projectUrl`); null without the item's database id.
+String? draftUrl(String? projectUrl, int? itemDatabaseId) =>
+    projectUrl == null || itemDatabaseId == null
+    ? null
+    : '$projectUrl?pane=issue&itemId=$itemDatabaseId';
+
+/// Puts a draft issue titled `title` on a Project.
+Future<NewDraft> addDraftIssue(
+  String token,
+  String projectId,
+  String title,
+) async {
+  final data = await query(
+    token,
+    r'''mutation($project: ID!, $title: String!) {
+  addProjectV2DraftIssue(input: { projectId: $project, title: $title }) {
+    projectItem { id databaseId project { url } content { ... on DraftIssue { id } } }
+  }
+}''',
+    {'project': projectId, 'title': title},
+  );
+  final item = data['addProjectV2DraftIssue']?['projectItem'];
+  final itemId = item?['id'], draftId = item?['content']?['id'];
+  if (itemId is String && draftId is String) {
+    final url = draftUrl(
+      item['project']?['url'] as String?,
+      (item['databaseId'] as num?)?.toInt(),
+    );
+    return (itemId: itemId, draftId: draftId, url: url);
+  }
+  throw const OtherError('GitHub made no draft');
+}
+
+/// Turns a draft item (`itemId`) into an issue in the repository with node
+/// id `repositoryId`, keeping its title, description and assignees. The
+/// item stays on its Project, now the issue's. Returns the issue's node id.
+Future<String> convertDraft(
+  String token,
+  String itemId,
+  String repositoryId,
+) async {
+  final data = await query(
+    token,
+    r'''mutation($item: ID!, $repo: ID!) {
+  convertProjectV2DraftIssueItemToIssue(input: { itemId: $item, repositoryId: $repo }) {
+    item { content { ... on Issue { id } } }
+  }
+}''',
+    {'item': itemId, 'repo': repositoryId},
+  );
+  final id =
+      data['convertProjectV2DraftIssueItemToIssue']?['item']?['content']?['id'];
+  if (id is String) return id;
+  throw const OtherError('GitHub made no issue');
 }
 
 /// The Status column GitDash adds before a new Project's own.
 const backburner = 'Backburner';
 
-/// Puts a gray Backburner option first in the Project's Status field,
-/// keeping its other options (their ids, colors and descriptions) as they
-/// are.
-Future<void> _addBackburner(String token, String projectId) async {
+/// A Project's Status field: its node id and its options (each with its
+/// id, name, color and description, as an option input takes them); null
+/// if it has none.
+Future<(String, List<Json>)?> _statusField(
+  String token,
+  String projectId,
+) async {
   final data = await query(
     token,
     r'''query($project: ID!) {
@@ -263,17 +572,27 @@ Future<void> _addBackburner(String token, String projectId) async {
   );
   final field = data['node']?['field'] as Json?;
   final fieldId = field?['id'] as String?;
-  if (field == null || fieldId == null) return;
-  final options = [
-    for (final option in (field['options'] as List).whereType<Json>())
-      {
-        'id': option['id'],
-        'name': option['name'],
-        'color': option['color'],
-        'description': option['description'] ?? '',
-      },
-  ];
-  if (options.any((o) => o['name'] == backburner)) return;
+  if (field == null || fieldId == null) return null;
+  return (
+    fieldId,
+    [
+      for (final option in (field['options'] as List).whereType<Json>())
+        <String, dynamic>{
+          'id': option['id'],
+          'name': option['name'],
+          'color': option['color'],
+          'description': option['description'] ?? '',
+        },
+    ],
+  );
+}
+
+/// Replaces the options of a Project's Status field (`fieldId`).
+Future<void> _setStatusOptions(
+  String token,
+  String fieldId,
+  List<Json> options,
+) async {
   await query(
     token,
     r'''mutation($field: ID!, $options: [ProjectV2SingleSelectFieldOptionInput!]) {
@@ -281,14 +600,40 @@ Future<void> _addBackburner(String token, String projectId) async {
     clientMutationId
   }
 }''',
-    {
-      'field': fieldId,
-      'options': [
-        {'name': backburner, 'color': 'GRAY', 'description': ''},
-        ...options,
-      ],
-    },
+    {'field': fieldId, 'options': options},
   );
+}
+
+/// Puts a gray Backburner option first in the Project's Status field,
+/// keeping its other options (their ids, colors and descriptions) as they
+/// are.
+Future<void> _addBackburner(String token, String projectId) async {
+  final status = await _statusField(token, projectId);
+  if (status == null) return;
+  final (fieldId, options) = status;
+  if (options.any((o) => o['name'] == backburner)) return;
+  await _setStatusOptions(token, fieldId, [
+    {'name': backburner, 'color': 'GRAY', 'description': ''},
+    ...options,
+  ]);
+}
+
+/// Makes a Project's Status options Todo and Done only, keeping those two
+/// as they are if it has them. Its items with another Status are left with
+/// none: still open.
+Future<void> _openOrDone(String token, String projectId) async {
+  final status = await _statusField(token, projectId);
+  if (status == null) return;
+  final (fieldId, options) = status;
+  Json? named(String name) => options
+      .where((o) => (o['name'] as String).toLowerCase() == name.toLowerCase())
+      .firstOrNull;
+  final todo = named('Todo'), done = named('Done');
+  if (options.length == 2 && todo != null && done != null) return;
+  await _setStatusOptions(token, fieldId, [
+    todo ?? {'name': 'Todo', 'color': 'GREEN', 'description': ''},
+    done ?? {'name': 'Done', 'color': 'PURPLE', 'description': ''},
+  ]);
 }
 
 /// A Status option: a board column.
@@ -360,7 +705,8 @@ class Item {
   /// for a draft.
   final String? repository;
 
-  /// Its issue or pull request's web page.
+  /// Its web page: its issue's or pull request's, or a draft's
+  /// ([draftUrl]).
   final String? url;
 }
 
@@ -370,12 +716,14 @@ Future<Board?> projectBoard(String token, String projectId) async {
   const q = r'''query($id: ID!, $after: String) {
   node(id: $id) {
     ... on ProjectV2 {
+      url
       field(name: "Status") {
         ... on ProjectV2SingleSelectField { id options { id name } }
       }
       items(first: 100, after: $after) {
         nodes {
           id
+          databaseId
           type
           status: fieldValueByName(name: "Status") {
             ... on ProjectV2ItemFieldSingleSelectValue { name }
@@ -393,12 +741,14 @@ Future<Board?> projectBoard(String token, String projectId) async {
 }''';
 
   var found = false;
+  String? projectUrl;
   String? statusField;
   var statuses = <StatusOption>[];
   final nodes = await _paginate(token, q, {'id': projectId}, (data) {
     final project = data['node'] as Json?;
     if (project == null) return null;
     found = true;
+    projectUrl ??= project['url'] as String?;
     final field = project['field'] as Json?;
     if (statusField == null && field != null) {
       statusField = field['id'] as String?;
@@ -434,7 +784,9 @@ Future<Board?> projectBoard(String token, String projectId) async {
             a['login'] as String,
         ],
         repository: content['repository']?['nameWithOwner'] as String?,
-        url: content['url'] as String?,
+        url:
+            content['url'] as String? ??
+            draftUrl(projectUrl, (node['databaseId'] as num?)?.toInt()),
       ),
     );
   }

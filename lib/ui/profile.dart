@@ -3,7 +3,7 @@
 library;
 
 import 'package:flutter/widgets.dart';
-import 'package:mix/mix.dart';
+import 'package:remix/remix.dart';
 import 'package:signals/signals_flutter.dart';
 
 import '../state/preferences.dart';
@@ -85,35 +85,23 @@ class Avatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final initial = Box(
-      style: BoxStyler()
-          .size(size, size)
+    final src = login.isEmpty && url == null
+        ? null
+        : url ?? 'https://github.com/$login.png?size=${(size * 2).round()}';
+    // The picture paints over the initial once it loads; while it loads,
+    // or if it can't, the initial shows.
+    return RemixAvatar(
+      label: login.isEmpty ? '' : login.substring(0, 1),
+      foregroundImage: src == null ? null : NetworkImage(src),
+      onForegroundImageError: src == null ? null : (_, _) {},
+      style: RemixAvatarStyle()
+          .square(size)
           .borderRadius(.all(TwRadius.full()))
           .color(GD.primary())
-          .alignment(.center),
-      child: Label(
-        login.isEmpty ? '' : login.substring(0, 1),
-        size: TwText.xs,
-        weight: semibold,
-        color: GD.primaryForeground,
-      ),
-    );
-    if (login.isEmpty && url == null) return initial;
-    final src =
-        url ?? 'https://github.com/$login.png?size=${(size * 2).round()}';
-    return ClipOval(
-      child: SizedBox.square(
-        dimension: size,
-        child: Image.network(
-          src,
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-          frameBuilder: (context, child, frame, _) =>
-              frame == null ? initial : child,
-          errorBuilder: (context, _, _) => initial,
-        ),
-      ),
+          .label(text(TwText.xs, weight: semibold, color: GD.primaryForeground))
+          .merge(
+            RemixAvatarStyle(container: BoxStyler().clipBehavior(.antiAlias)),
+          ),
     );
   }
 }

@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:remix/remix.dart';
 import 'package:signals/signals_flutter.dart';
 
 import '../theme/gitdash_theme.dart';
@@ -72,35 +73,34 @@ class ConfirmModal extends SignalWidget {
         width: 400,
         top: 160,
         border: true,
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 8,
-            children: [
-              Label(waiting.title, size: TwText.lg, weight: semibold),
-              Label(waiting.message, weight: medium, color: GD.mutedForeground),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                spacing: 8,
-                children: [
-                  const Button(
-                    'Cancel',
-                    variant: ButtonVariant.secondary,
-                    onPress: _cancel,
-                  ),
-                  Button(
-                    waiting.action,
-                    key: const ValueKey('confirm'),
-                    variant: ButtonVariant.destructive,
-                    onPress: _accept,
-                  ),
-                ],
-              ),
-            ],
-          ),
+        child: RemixDialog(
+          title: waiting.title,
+          description: waiting.message,
+          style: RemixDialogStyle(
+            title: text(TwText.lg, weight: semibold),
+            description: text(
+              baseText,
+              weight: medium,
+              color: GD.mutedForeground,
+            ).wrap(.padding(.only(top: 8))),
+            actions: FlexBoxStyler()
+                .mainAxisAlignment(.end)
+                .spacing(8)
+                .padding(.only(top: 24)),
+          ).padding(.all(24)).constraints(.minWidth(double.infinity)),
+          actions: [
+            const Button(
+              'Cancel',
+              variant: ButtonVariant.secondary,
+              onPress: _cancel,
+            ),
+            Button(
+              waiting.action,
+              key: const ValueKey('confirm'),
+              variant: ButtonVariant.destructive,
+              onPress: _accept,
+            ),
+          ],
         ),
       ),
     );

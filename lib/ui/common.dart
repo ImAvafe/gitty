@@ -66,14 +66,16 @@ class IconButton extends StatelessWidget {
   final ColorToken? color;
 
   @override
-  Widget build(BuildContext context) => PressableBox(
+  Widget build(BuildContext context) => RemixIconButton(
     mouseCursor: buttonCursor,
-    onPress: onPress,
-    style: BoxStyler()
+    onPressed: onPress,
+    icon: icon.glyphFor(size),
+    // GitIcon draws the GitHub mark (not a glyph) and colored icons.
+    iconBuilder: (context, _, _) => GitIcon(icon, size: size, color: color),
+    style: RemixIconButtonStyle()
         .padding(.all(padding))
         .borderRadius(.all(TwRadius.md()))
-        .onHovered(.color(hover())),
-    child: GitIcon(icon, size: size, color: color),
+        .onHovered(RemixIconButtonStyle().color(hover())),
   );
 }
 

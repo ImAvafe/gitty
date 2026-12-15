@@ -162,7 +162,7 @@ class _AddRepositoryModalState extends State<AddRepositoryModal> {
             },
             child: GitTextField(
               controller: _field,
-              hint: 'Add a repository...',
+              hint: 'Add a project...',
               size: baseText,
               weight: medium,
               autofocus: true,
@@ -253,12 +253,11 @@ class _AddRepositoryModalState extends State<AddRepositoryModal> {
       final error? when failed => error,
       _ when creating != null =>
         'Creates the private repository $creating on your GitHub account, '
-            'and its Project “$creating - GitDash”.',
-      _ when highlighted == null =>
-        'Adding a repository creates its own Project on your GitHub account.',
+            'and its Project “$creating”.',
+      _ when highlighted == null => 'Adding a project creates it on your GitHub account, from one of your repositories.',
       _ when added => '$name is already on GitDash.',
       _ =>
-        'Adding $name creates the Project “$name - GitDash” on your GitHub '
+        'Adding $name creates the Project “$name” on your GitHub '
             'account, with the repository’s open issues.',
     };
     final canAdd =
@@ -296,7 +295,7 @@ class _AddRepositoryModalState extends State<AddRepositoryModal> {
                   switch ((adding, creating)) {
                     (_?, _) => 'Adding…',
                     (null, _?) => 'Create repository',
-                    (null, null) => 'Add repository',
+                    (null, null) => 'Add project',
                   },
                   horizontal: 16,
                   vertical: 8,
