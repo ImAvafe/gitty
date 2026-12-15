@@ -34,3 +34,12 @@ SCREENSHOTS=1 flutter test test/tool/screenshots_test.dart
 ```
 
 Renders 1920×1080 screenshots with sample data into `build/screenshots/`.
+
+```bash
+tool/build_dev_dmg.sh
+```
+
+Builds `build/dev-launcher/GitDash Dev.dmg`: a launcher app that opens
+Terminal and runs `flutter run -d macos` in this checkout (hot reload and logs
+in that window). The checkout's path is built in, so run it again if the
+repository moves. The first launch asks to let it control Terminal.
