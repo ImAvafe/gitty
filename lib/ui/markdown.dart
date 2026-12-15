@@ -11,8 +11,13 @@ import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:mix/mix.dart' show ColorToken;
 import 'package:re_highlight/languages/markdown.dart';
 
+import '../github/docs.dart' show isMarkdown;
 import '../github/native.dart';
+import '../state/docs.dart';
+import '../state/repositories.dart';
+import '../state/user.dart' show token;
 import '../theme/gitdash_theme.dart';
+import 'common.dart' show Label;
 
 /// A controller holding `source`, to give a [MarkdownEditor].
 CodeForgeController markdownController([String source = '']) =>
@@ -235,10 +240,85 @@ class _MarkdownEditorState extends State<MarkdownEditor> {
 /// its links open in the browser. HTML comments (issue templates' notes)
 /// show nothing, as on GitHub.
 class MarkdownView extends StatelessWidget {
-  const MarkdownView(this.markdown, {super.key, this.compact = false});
+  const MarkdownView(
+    this.markdown, {
+    super.key,
+    this.compact = false,
+    this.from,
+  });
 
   final String markdown;
   final bool compact;
+
+  /// The doc being shown: its relative links to other Markdown files open
+  /// in the docs viewer.
+  final Doc? from;
+
+  static final _scheme = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*:|^#');
+
+  /// The repository path a relative `url` in [from] points at.
+  String _resolve(Doc doc, String url) {
+    final target = Uri.tryParse(url)?.path ?? '';
+    final parts = target.startsWith('/')
+        ? <String>[]
+        : (doc.path.split('/')..removeLast());
+    for (final part in target.split('/')) {
+      if (part == '..') {
+        if (parts.isNotEmpty) parts.removeLast();
+      } else if (part.isNotEmpty && part != '.') {
+        parts.add(part);
+      }
+    }
+    return parts.join('/');
+  }
+
+  void _tap(String url) {
+    final doc = from;
+    if (doc != null &&
+        !_scheme.hasMatch(url) &&
+        isMarkdown(url.split('#').first)) {
+      final path = _resolve(doc, url);
+      final found = docs.list.peek().where(
+        (d) => d.repo == doc.repo && d.path == path,
+      );
+      if (found.isNotEmpty) return docs.open(found.first);
+    }
+    openUrl(url);
+  }
+
+  /// An image: from the web, or, relative to the doc, from its repository
+  /// (read with the token, so private repositories' images load too).
+  Widget _image(
+    BuildContext context,
+    String url,
+    double? width,
+    double? height,
+  ) {
+    final doc = from;
+    final repo = doc == null ? null : repositories.find(doc.repo);
+    final load = doc == null ? null : docs.trees.peek()[doc.repo];
+    var src = url;
+    Map<String, String>? headers;
+    if (doc != null && repo != null && !_scheme.hasMatch(url)) {
+      final branch = load is DocsLoaded ? load.tree.branch : null;
+      final path = _resolve(doc, url);
+      src =
+          'https://api.github.com/repos/${repo.nameWithOwner}/contents/'
+          '${Uri.encodeFull(path)}${branch == null ? '' : '?ref=$branch'}';
+      headers = {
+        'Authorization': 'bearer ${token ?? ''}',
+        'Accept': 'application/vnd.github.raw+json',
+      };
+    }
+    return Image.network(
+      src,
+      width: width,
+      height: height,
+      headers: headers,
+      errorBuilder: (context, _, _) =>
+          Label(url, size: TwText.sm, color: GD.mutedForeground, maxLines: 1),
+    );
+  }
 
   static final _comments = RegExp(r'<!--[\s\S]*?-->');
 
@@ -303,7 +383,20 @@ class MarkdownView extends StatelessWidget {
               markdown.replaceAll(_comments, '').trim(),
               style: style(_body(compact).$1, _body(compact).$2),
               codeBuilder: (context, _, code, _) => _CodeBlock(code, compact),
-              onLinkTap: (url, _) => openUrl(url),
+              onLinkTap: (url, _) => _tap(url),
+              imageBuilder: _image,
+              styleSheet: GptMarkdownStyleSheet(
+                table: TableStyle(
+                  borderColor: c(GD.input),
+                  headerBackground: c(GD.muted),
+                  headerTextStyle: style(
+                    _body(compact).$1,
+                    _body(compact).$2,
+                    semibold,
+                  ),
+                  borderRadius: const Radius.circular(6),
+                ),
+              ),
             ),
           ),
         ),

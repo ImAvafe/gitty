@@ -158,7 +158,7 @@ class _Folder {
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 }
 
-/// A row of the tree, indented by its depth; green while its doc is open,
+/// A row of the tree, indented by its depth; gray while its doc is open,
 /// gray on hover.
 class _Row extends StatelessWidget {
   const _Row({

@@ -441,13 +441,13 @@ class _TaskRowState extends State<TaskRow> {
   }
 
   BoxStyler _look(bool selected) => switch (widget.type) {
-    // Figma's `type=board`. Picked, its border is the ring's and it keeps
+    // Figma's `type=board`. Picked, its border is gray and it keeps
     // its hover background.
     TaskType.board =>
       BoxStyler()
           .padding(.all(TwSpacing.s3()))
           .borderRadius(.all(TwRadius.lg()))
-          .border(.all(.color(selected ? GD.ring() : GD.border())))
+          .border(.all(.color(selected ? GD.inputFocus() : GD.border())))
           .color(selected ? GD.cardHover() : GD.card())
           .onHovered(.color(GD.cardHover())),
     // Figma's `type=list`. Picked, it keeps its hover background.

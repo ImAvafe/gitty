@@ -1,4 +1,4 @@
-/// Figma "TabButton": a sidebar row. Selected it is green (darker on
+/// Figma "TabButton": a sidebar row. Selected it is gray (darker on
 /// hover); hovered, gray with a "more" button. A repository's "more"
 /// button (or a right click) opens its menu: favorite or unfavorite it,
 /// rename it (in GitDash: its row turns into a field, Return saves and

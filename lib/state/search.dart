@@ -4,6 +4,7 @@ library;
 import 'package:signals/signals_flutter.dart';
 
 import 'docs.dart';
+import 'issue_view.dart';
 import 'issues.dart';
 import 'navigation.dart';
 import 'repositories.dart';
@@ -29,10 +30,12 @@ class RepositoryResult extends SearchResult {
 }
 
 class IssueResult extends SearchResult {
-  const IssueResult(this.repo, this.title);
+  const IssueResult(this.id, this.repo, this.title, this.status);
 
+  final IssueId id;
   final RepoId repo;
   final String title;
+  final StatusKind status;
 }
 
 class DocResult extends SearchResult {
@@ -107,37 +110,47 @@ class Search {
             RepositoryResult(r.id, r.title),
         ],
       ),
-      (
-        'Issues',
-        q.isEmpty
-            ? const []
-            : [
-                for (final i
-                    in issues.list.value
-                        .where((i) => matches(i.title))
-                        .take(_maxPerSection))
-                  IssueResult(i.repo, i.title),
-              ],
-      ),
-      (
-        'Docs',
-        [
-          for (final d
-              in docs.list.value
-                  .where((d) => matches(d.title))
-                  .take(_maxPerSection))
-            DocResult(d),
-        ],
-      ),
     ];
+    // Issues, a section per repository, each by status.
+    if (q.isNotEmpty) {
+      for (final repo in repositories.list.value) {
+        final found =
+            issues.list.value
+                .where((i) => i.repo == repo.id && matches(i.title))
+                .map((i) => (i, StatusKind.of(i.status)))
+                .toList()
+              ..sort((a, b) => a.$2.index.compareTo(b.$2.index));
+        if (found.isEmpty) continue;
+        sections.add((
+          repo.title,
+          [
+            for (final (i, kind) in found.take(_maxPerSection))
+              IssueResult(i.id, i.repo, i.title, kind),
+          ],
+        ));
+      }
+    }
+    sections.add((
+      'Docs',
+      [
+        for (final d
+            in docs.list.value
+                .where((d) => matches(d.title))
+                .take(_maxPerSection))
+          DocResult(d),
+      ],
+    ));
     return sections.where((s) => s.$2.isNotEmpty).toList();
   }
 
   /// Goes where `result` leads and closes the modal.
   void choose(SearchResult result) {
     switch (result) {
-      case RepositoryResult(id: final repo) || IssueResult(:final repo):
+      case RepositoryResult(id: final repo):
         navigation.selected.value = RepositoryNav(repo);
+      case IssueResult(:final id, :final repo):
+        navigation.selected.value = RepositoryNav(repo);
+        issueView.show(id);
       case DocResult(:final doc):
         navigation.selected.value = RepositoryNav(doc.repo);
         docs.open(doc);

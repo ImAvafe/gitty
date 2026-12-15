@@ -58,7 +58,7 @@ class DocPage extends SignalWidget {
             // As tall as the page, so a press below the text reaches it.
             constraints: BoxConstraints(minHeight: constraints.maxHeight - 32),
             // Not editing, so the source holds still.
-            child: MarkdownView(source.text),
+            child: MarkdownView(source.text, from: open.doc),
           ),
         );
       },

@@ -14,6 +14,7 @@ import '../theme/gitdash_theme.dart';
 import 'common.dart';
 import 'icon.dart';
 import 'modal.dart';
+import 'task.dart' show StatusCircle;
 
 class SearchModal extends StatefulWidget {
   const SearchModal({super.key});
@@ -178,11 +179,11 @@ class _Result extends StatelessWidget {
     child: Row(
       spacing: 8,
       children: [
-        GitIcon(switch (result) {
-          RepositoryResult() => Icons.book,
-          IssueResult() => Icons.dot,
-          DocResult() => Icons.document,
-        }),
+        switch (result) {
+          IssueResult(:final status) => StatusCircle(status, size: 20),
+          RepositoryResult() => const GitIcon(Icons.book),
+          DocResult() => const GitIcon(Icons.document),
+        },
         Expanded(child: Label(result.label, weight: medium, maxLines: 1)),
       ],
     ),
