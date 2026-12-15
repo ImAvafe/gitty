@@ -4,13 +4,13 @@
 # hot reload and its logs in view. The checkout's path is baked in: run this
 # again if the repository moves.
 #
-#   tool/build_dev_dmg.sh        → build/dev-launcher/GitDash Dev.dmg
+#   tool/build_dev_dmg.sh        → GitDash Dev.dmg, at the project root
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 out="$repo/build/dev-launcher"
 app="$out/stage/GitDash Dev.app"
-dmg="$out/GitDash Dev.dmg"
+dmg="$repo/GitDash Dev.dmg"
 
 rm -rf "$out"
 mkdir -p "$out/stage"
