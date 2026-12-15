@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:mix/mix.dart';
 import 'package:signals/signals_flutter.dart';
 
+import '../state/docs.dart';
 import '../state/issue_view.dart';
 import '../state/issues.dart';
 import '../state/navigation.dart';
@@ -16,7 +17,9 @@ import '../state/repositories.dart';
 import '../state/search.dart';
 import '../theme/gitdash_theme.dart';
 import 'add_repository_modal.dart';
+import 'commit_modal.dart';
 import 'confirm_modal.dart';
+import 'docs_sidebar.dart';
 import 'issue_modal.dart';
 import 'page.dart';
 import 'search_modal.dart';
@@ -75,7 +78,9 @@ class _InterfaceState extends State<Interface> {
   /// it. Command-K toggles search, also from inside a field. Command-C
   /// (or Control-C) outside a field copies the links of the picked tasks,
   /// or of the one under the pointer. Command-Z outside a field undoes the
-  /// last board move or rename; Command-Shift-Z redoes it.
+  /// last board move or rename; Command-Shift-Z redoes it. Command-S
+  /// saves the open doc (asking for a commit message), also from inside it;
+  /// Command-E switches it between rendered and its source.
   bool _onKey(KeyEvent event) {
     if (event is! KeyDownEvent) return false;
     if (event.logicalKey == LogicalKeyboardKey.escape) {
@@ -88,6 +93,22 @@ class _InterfaceState extends State<Interface> {
       return true;
     }
     final keyboard = HardwareKeyboard.instance;
+    if (event.logicalKey == LogicalKeyboardKey.keyS &&
+        keyboard.isMetaPressed &&
+        !keyboard.isShiftPressed &&
+        !keyboard.isAltPressed &&
+        !keyboard.isControlPressed &&
+        untracked(docs.shown) != null) {
+      docs.requestSave();
+      return true;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.keyE &&
+        keyboard.isMetaPressed &&
+        !keyboard.isShiftPressed &&
+        !keyboard.isAltPressed &&
+        !keyboard.isControlPressed) {
+      return docs.toggleEditing();
+    }
     if (event.logicalKey == LogicalKeyboardKey.keyC &&
         (keyboard.isMetaPressed || keyboard.isControlPressed) &&
         !keyboard.isShiftPressed &&
@@ -124,6 +145,8 @@ class _InterfaceState extends State<Interface> {
                   builder: (context) {
                     final open = navigation.sidebarOpen.value;
                     final width = _sidebarWidthSignal.value;
+                    final repo = navigation.selected.value.repository;
+                    final docsOpen = repo != null && docs.sidebarOpen.value;
                     return Stack(
                       children: [
                         Positioned.fill(
@@ -136,6 +159,13 @@ class _InterfaceState extends State<Interface> {
                                 const SizedBox(width: 1),
                               ],
                               const Expanded(child: MainPage()),
+                              if (docsOpen) ...[
+                                const SizedBox(width: 1),
+                                SizedBox(
+                                  width: docsSidebarWidth,
+                                  child: DocsSidebar(repo, key: ValueKey(repo)),
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -169,6 +199,8 @@ class _InterfaceState extends State<Interface> {
                       const Positioned.fill(child: AddRepositoryModal()),
                     if (issueView.open.value != null)
                       const Positioned.fill(child: IssueModal()),
+                    if (docs.pendingCommit.value != null)
+                      const Positioned.fill(child: CommitModal()),
                     // Over the modal it was asked from.
                     if (confirmation.value != null)
                       const Positioned.fill(child: ConfirmModal()),

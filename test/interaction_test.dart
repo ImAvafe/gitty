@@ -13,6 +13,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gitdash/app.dart';
 import 'package:gitdash/github/api.dart';
 import 'package:gitdash/github/details.dart';
+import 'package:gitdash/github/docs.dart';
+import 'package:gitdash/state/docs.dart';
 import 'package:gitdash/state/issue_view.dart';
 import 'package:gitdash/state/issues.dart';
 import 'package:gitdash/state/navigation.dart';
@@ -543,5 +545,74 @@ void main() {
     expect(find.textContaining('Create '), findsNothing);
     repositories.pickerOpen.value = false;
     await tester.pump();
+  });
+
+  testWidgets('docs open from their sidebar; Command-S asks for a commit '
+      'message', (tester) async {
+    _seed();
+    final gitdash = RepoId.of('ImAvafe/gitdash');
+    navigation.selected.value = RepositoryNav(gitdash);
+    docs.trees.value = {
+      gitdash: const DocsLoaded(
+        DocsTree(branch: 'main', paths: ['README.md', 'docs/guide.md']),
+      ),
+    };
+    await _pump(tester);
+    expect(find.text('README.md'), findsOneWidget);
+    expect(find.text('guide.md'), findsNothing);
+    await tester.tap(find.text('docs'));
+    await tester.pump();
+    expect(find.text('guide.md'), findsOneWidget);
+
+    // As if read from GitHub.
+    docs.opened.value = OpenDoc(Doc(repo: gitdash, path: 'docs/guide.md'))
+      ..branch = 'main'
+      ..saved = '# Guide\n'
+      ..headOid = 'abc'
+      ..source = TextEditingController(text: '# Guide\n');
+    await tester.pump();
+    expect(find.text('Save'), findsOneWidget);
+
+    Future<void> commandS() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pump();
+    }
+
+    // Nothing to commit yet.
+    await commandS();
+    expect(find.text('Commit changes'), findsNothing);
+
+    // Command-E shows the source to edit.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pump();
+    expect(docs.editing.value, isTrue);
+    await tester.enterText(find.byType(EditableText), '# Guide two\n');
+    await tester.pump();
+    expect(docs.dirty.value, isTrue);
+    expect(find.text('Unsaved'), findsOneWidget);
+
+    await commandS();
+    expect(find.text('Commit changes'), findsOneWidget);
+    expect(find.text('Update docs/guide.md'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(find.text('Commit changes'), findsNothing);
+
+    // Back to the board asks before dropping the edit.
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) => w is GitIcon && w.icon == Icons.chevronLeft,
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Discard changes to guide.md?'), findsOneWidget);
+    await tester.tap(find.text('Discard'));
+    await tester.pump();
+    expect(docs.opened.value, isNull);
+    docs.trees.value = const {};
   });
 }
