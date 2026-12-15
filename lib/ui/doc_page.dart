@@ -1,19 +1,16 @@
 /// The open doc, in place of its repository's board, centered: rendered
-/// (gpt_markdown), or its source as plain text to edit. The page's title
+/// (gpt_markdown), or its source to edit in code_forge. The page's title
 /// row has the toggle between them (also Command-E) and Save, which, as
 /// Command-S does, asks for a commit message ([CommitModal]).
 library;
 
-import 'package:flutter/material.dart' as material;
 import 'package:flutter/widgets.dart';
-import 'package:gpt_markdown/gpt_markdown.dart';
-import 'package:mix/mix.dart' show ColorToken;
 import 'package:signals/signals_flutter.dart';
 
-import '../github/native.dart';
 import '../state/docs.dart';
 import '../theme/gitdash_theme.dart';
 import 'common.dart';
+import 'markdown.dart';
 
 /// The widest the text runs, centered, for lines that read well.
 const _maxWidth = 760.0;
@@ -36,149 +33,87 @@ class DocPage extends SignalWidget {
       return const Label('Loading...', color: GD.mutedForeground);
     }
     final editing = docs.editing.value;
-    return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        padding: const EdgeInsets.only(right: 32, bottom: 32),
-        child: Align(
-          alignment: Alignment.topCenter,
+    return _PageScroll(
+      editing: editing,
+      builder: (context, scroll, constraints) {
+        // The text's column, centered in the page, clear of the scrollbar.
+        final side = ((constraints.maxWidth - 32 - _maxWidth) / 2).clamp(
+          0.0,
+          double.infinity,
+        );
+        final column = EdgeInsets.fromLTRB(side, 0, side + 32, 32);
+        if (editing) {
+          return MarkdownEditor(
+            source,
+            key: ObjectKey(source),
+            autofocus: true,
+            scroll: scroll,
+            padding: column,
+          );
+        }
+        return SingleChildScrollView(
+          controller: scroll,
+          padding: column,
           child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: _maxWidth,
-              // As tall as the page, so a press below the text reaches it.
-              minHeight: constraints.maxHeight - 32,
-            ),
-            child: editing
-                ? _Source(source, key: ObjectKey(source))
-                : ListenableBuilder(
-                    listenable: source,
-                    builder: (context, _) => _Rendered(source.text),
-                  ),
+            // As tall as the page, so a press below the text reaches it.
+            constraints: BoxConstraints(minHeight: constraints.maxHeight - 32),
+            // Not editing, so the source holds still.
+            child: MarkdownView(source.text),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
-/// The doc's source, as plain text.
-class _Source extends StatelessWidget {
-  const _Source(this.controller, {super.key});
+/// The page's one vertical scrollbar, at its edge, the app's own (in
+/// place of the editor's), for the rendered doc and its source alike. Each
+/// has its own controller: the one going is let go only after the frame
+/// the other arrives in, and code_forge reads its controller's one offset
+/// as it paints.
+class _PageScroll extends StatefulWidget {
+  const _PageScroll({required this.editing, required this.builder});
 
-  final TextEditingController controller;
+  /// Whether the source shows, else the rendered doc.
+  final bool editing;
+
+  final Widget Function(
+    BuildContext context,
+    ScrollController scroll,
+    BoxConstraints constraints,
+  )
+  builder;
 
   @override
-  Widget build(BuildContext context) => GitTextField(
-    controller: controller,
-    autofocus: true,
-    maxLines: null,
-    hint: 'Write something',
-    size: TwText.base,
-    onChanged: (_) => docs.edited(),
-  );
+  State<_PageScroll> createState() => _PageScrollState();
 }
 
-/// The doc rendered, in the app's type and colors; links open in the
-/// browser.
-class _Rendered extends StatelessWidget {
-  const _Rendered(this.markdown);
+class _PageScrollState extends State<_PageScroll> {
+  final _rendered = ScrollController();
+  final _source = ScrollController();
 
-  final String markdown;
+  @override
+  void dispose() {
+    _rendered.dispose();
+    _source.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final foreground = GD.foreground.resolve(context);
-    final dark = GD.background.resolve(context).computeLuminance() < 0.5;
-    final brightness = dark ? Brightness.dark : Brightness.light;
-    TextStyle style(double size, double line, [FontWeight? weight]) =>
-        TextStyle(
-          fontFamily: fontSans,
-          fontSize: size,
-          height: line / size,
-          fontWeight: weight,
-          color: foreground,
-        );
-    Color c(ColorToken token) => token.resolve(context);
-    // gpt_markdown's blocks (code, tables, quotes, checkboxes) take their
-    // colors from Material's theme: GitDash's, in its light or dark.
-    return material.Theme(
-      data: material.ThemeData(
-        brightness: brightness,
-        fontFamily: fontSans,
-        colorScheme: material.ColorScheme(
-          brightness: brightness,
-          primary: c(GD.primary),
-          onPrimary: c(GD.primaryForeground),
-          secondary: c(GD.secondary),
-          onSecondary: foreground,
-          error: c(GD.destructive),
-          onError: c(GD.destructiveForeground),
-          surface: c(GD.background),
-          onSurface: foreground,
-          onSurfaceVariant: c(GD.mutedForeground),
-          surfaceContainer: c(GD.muted),
-          surfaceContainerHighest: c(GD.muted),
-          outline: c(GD.border),
-          outlineVariant: c(GD.border),
-          inverseSurface: foreground,
-          onInverseSurface: c(GD.background),
+    final behavior = ScrollConfiguration.of(context);
+    final scroll = widget.editing ? _source : _rendered;
+    return behavior.buildScrollbar(
+      context,
+      // Only this one: none of the scroll views' own.
+      ScrollConfiguration(
+        behavior: behavior.copyWith(scrollbars: false),
+        child: LayoutBuilder(
+          builder: (context, constraints) =>
+              widget.builder(context, scroll, constraints),
         ),
       ),
-      child: GptMarkdownTheme(
-        gptThemeData: GptMarkdownThemeData(
-          brightness: brightness,
-          h1: style(30, 36, semibold),
-          h2: style(24, 32, semibold),
-          h3: style(20, 28, semibold),
-          h4: style(18, 28, semibold),
-          h5: style(16, 24, semibold),
-          h6: style(16, 24, semibold),
-          hrLineColor: GD.border.resolve(context),
-          highlightColor: GD.muted.resolve(context),
-          linkColor: dark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB),
-          linkHoverColor: dark
-              ? const Color(0xFF93C5FD)
-              : const Color(0xFF1D4ED8),
-        ),
-        child: material.Material(
-          type: material.MaterialType.transparency,
-          child: GptMarkdown(
-            markdown,
-            style: style(16, 26),
-            codeBuilder: (context, _, code, _) => _CodeBlock(code),
-            onLinkTap: (url, _) => openUrl(url),
-          ),
-        ),
-      ),
+      ScrollableDetails.vertical(controller: scroll),
     );
   }
-}
-
-/// A fenced code block: mono on `muted`, scrolling sideways when a line is
-/// wider than the page.
-class _CodeBlock extends StatelessWidget {
-  const _CodeBlock(this.code);
-
-  final String code;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: GD.muted.resolve(context),
-      borderRadius: BorderRadius.circular(6),
-    ),
-    child: SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Text(
-        code,
-        style: TextStyle(
-          fontFamily: fontMono,
-          fontSize: 14,
-          height: 20 / 14,
-          color: GD.foreground.resolve(context),
-        ),
-      ),
-    ),
-  );
 }

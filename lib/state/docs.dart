@@ -6,8 +6,8 @@
 /// then commits the doc to the branch.
 library;
 
+import 'package:code_forge/code_forge.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
-import 'package:flutter/widgets.dart' show TextEditingController;
 import 'package:signals/signals_flutter.dart';
 
 import '../github/docs.dart' as api;
@@ -82,7 +82,7 @@ class OpenDoc {
   String? headOid;
 
   /// Holds the doc's source while it is edited; null while it loads.
-  TextEditingController? source;
+  CodeForgeController? source;
 }
 
 /// A commit waiting on its message, in the commit prompt.
@@ -213,7 +213,9 @@ class Docs {
         ..saved = file.text
         ..headOid = file.headOid
         ..error = null
-        ..source = TextEditingController(text: file.text);
+        ..source = (CodeForgeController()
+          ..text = file.text
+          ..addListener(edited));
     } catch (error) {
       open.error = '$error';
     }

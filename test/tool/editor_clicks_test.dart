@@ -13,7 +13,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gitdash/app.dart';
-import 'package:gitdash/ui/text_box.dart';
+import 'package:gitdash/ui/markdown.dart';
 import 'package:gitdash/github/api.dart';
 import 'package:gitdash/github/details.dart';
 import 'package:gitdash/state/issue_view.dart';
@@ -171,6 +171,10 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
     await _loadFonts();
+    // code_forge loads its icon fonts each time an editor mounts, and the
+    // engine's fonts-changed notice that follows would land after a test
+    // ends, as a frame still pending: the app's own fonts are in already.
+    SystemChannels.system.setMessageHandler((_) async => null);
     for (final name in ['gitdash/native', 'window_manager']) {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(MethodChannel(name), (_) async => null);
@@ -182,9 +186,9 @@ void main() {
     _seed();
     issueView.open.value = CardShown(const IssueId(1));
     issueView.details.value = Ready(_details());
-    await tester.pumpAndSettle();
-    final composer = find.byType(RichEditor).last;
-    final description = find.byType(RichEditor).first;
+    await tester.pump(const Duration(milliseconds: 500));
+    final composer = find.byType(MarkdownEditor).last;
+    final description = find.byType(MarkdownEditor).first;
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
     Future<void> click(
@@ -251,13 +255,13 @@ void main() {
       await mouse.moveTo(Offset(900, y));
       await tester.pump(const Duration(milliseconds: 16));
     }
-    debugPrint('MARKDOWN: ${find.byType(RichEditor).evaluate().length}');
+    debugPrint('MARKDOWN: ${find.byType(MarkdownEditor).evaluate().length}');
     // The close button still closes the modal.
     final close = find.byKey(const ValueKey('issue-close'));
     expect(close, findsOneWidget);
     await _shot(tester, 'clicks');
     await click(close);
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(issueView.open.value, isNull);
   });
 }

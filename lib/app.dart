@@ -4,8 +4,6 @@ library;
 
 import 'dart:developer' as developer;
 
-import 'package:appflowy_editor/appflowy_editor.dart'
-    show AppFlowyEditorLocalizations;
 import 'package:flutter/material.dart' show DefaultMaterialLocalizations;
 import 'package:flutter/widgets.dart';
 import 'package:signals/signals_flutter.dart';
@@ -68,7 +66,6 @@ class _GitDashAppState extends State<GitDashApp> {
     color: const Color(0xFF16A34A),
     debugShowCheckedModeBanner: false,
     localizationsDelegates: const [
-      AppFlowyEditorLocalizations.delegate,
       DefaultMaterialLocalizations.delegate,
       DefaultWidgetsLocalizations.delegate,
     ],

@@ -7,6 +7,7 @@ library;
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:code_forge/code_forge.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -178,6 +179,10 @@ void main() {
   // The window and Keychain channels answer nothing here.
   setUpAll(() async {
     await _loadFonts();
+    // code_forge loads its icon fonts each time an editor mounts, and the
+    // engine's fonts-changed notice that follows would land after a test
+    // ends, as a frame still pending: the app's own fonts are in already.
+    SystemChannels.system.setMessageHandler((_) async => null);
     for (final name in ['gitdash/native', 'window_manager']) {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(MethodChannel(name), (_) async => null);
@@ -295,7 +300,7 @@ void main() {
           ..branch = 'main'
           ..saved = source
           ..headOid = 'abc'
-          ..source = TextEditingController(text: source);
+          ..source = (CodeForgeController()..text = source);
     docs.dirty.value = true;
     await tester.pump();
     await _shot(tester, '9-doc');

@@ -19,7 +19,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.0.0+1
 
 environment:
-  sdk: ^3.13.5
+  sdk: ^3.14.2
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -36,17 +36,14 @@ dependencies:
   signals: ^7.1.0
   window_manager: ^0.5.2
   flutter_local_notifications: ^22.3.3
-  flutter_markdown_plus: ^1.0.12
   path_parsing: ^1.1.0
   # 6.2.0 on pub.dev doesn't build on Flutter 3.47 (TextInputClient gained
   # onFocusReceived); main has the fix. Back to a pub.dev version once one
   # is released with it.
-  appflowy_editor:
-    git:
-      url: https://github.com/AppFlowy-IO/appflowy-editor.git
-      ref: cabdd2819d
   fluentui_system_icons: ^1.1.273
   gpt_markdown: ^1.4.2
+  code_forge: ^12.3.2
+  re_highlight: ^0.0.3
 
 dev_dependencies:
   flutter_test:

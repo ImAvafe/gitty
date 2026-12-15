@@ -5,6 +5,7 @@ library;
 
 import 'dart:io';
 
+import 'package:code_forge/code_forge.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -15,6 +16,7 @@ import 'package:gitdash/github/api.dart';
 import 'package:gitdash/github/details.dart';
 import 'package:gitdash/github/docs.dart';
 import 'package:gitdash/state/docs.dart';
+import 'package:gitdash/ui/markdown.dart';
 import 'package:gitdash/state/issue_view.dart';
 import 'package:gitdash/state/issues.dart';
 import 'package:gitdash/state/navigation.dart';
@@ -24,7 +26,6 @@ import 'package:gitdash/state/user.dart';
 import 'package:gitdash/ui/icon.dart';
 import 'package:gitdash/ui/sidebar.dart';
 import 'package:gitdash/ui/task.dart';
-import 'package:gitdash/ui/text_box.dart';
 
 Future<void> _loadFonts() async {
   for (final (family, files) in [
@@ -186,6 +187,10 @@ void main() {
   tearDownAll(() => saved.deleteSync(recursive: true));
   setUpAll(() async {
     await _loadFonts();
+    // code_forge loads its icon fonts each time an editor mounts, and the
+    // engine's fonts-changed notice that follows would land after a test
+    // ends, as a frame still pending: the app's own fonts are in already.
+    SystemChannels.system.setMessageHandler((_) async => null);
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     for (final name in ['gitdash/native', 'window_manager']) {
@@ -326,8 +331,9 @@ void main() {
     _seed();
     await _pump(tester);
     await openIssue(tester);
-    await tester.pumpAndSettle();
-    final editors = find.byType(RichEditor);
+    // code_forge's caret keeps frames coming: it never settles.
+    await tester.pump(const Duration(milliseconds: 500));
+    final editors = find.byType(MarkdownEditor);
     // The description and the new comment's box.
     expect(editors, findsNWidgets(2));
     // The comment's "more" button: the last small one (the sidebar's
@@ -341,12 +347,12 @@ void main() {
     );
     await tester.pump();
     await tester.tap(find.text('Edit'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(editors, findsNWidgets(3));
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(editors, findsNWidgets(2));
   });
 
@@ -569,7 +575,7 @@ void main() {
       ..branch = 'main'
       ..saved = '# Guide\n'
       ..headOid = 'abc'
-      ..source = TextEditingController(text: '# Guide\n');
+      ..source = (CodeForgeController()..text = '# Guide\n');
     await tester.pump();
     expect(find.text('Save'), findsOneWidget);
 
@@ -590,7 +596,8 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
     await tester.pump();
     expect(docs.editing.value, isTrue);
-    await tester.enterText(find.byType(EditableText), '# Guide two\n');
+    docs.shown()!.source!.text = '# Guide two\n';
+    docs.edited();
     await tester.pump();
     expect(docs.dirty.value, isTrue);
     expect(find.text('Unsaved'), findsOneWidget);

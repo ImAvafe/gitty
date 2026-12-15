@@ -7,7 +7,7 @@
 library;
 
 import 'package:flutter/widgets.dart';
-import 'package:appflowy_editor/appflowy_editor.dart' show EditorState;
+import 'package:code_forge/code_forge.dart' show CodeForgeController;
 import 'package:remix/remix.dart';
 import 'package:signals/signals_flutter.dart';
 
@@ -28,6 +28,7 @@ import 'modal.dart';
 import 'profile.dart' show Avatar;
 import 'selection.dart';
 import 'task.dart';
+import 'markdown.dart';
 import 'text_box.dart';
 
 /// Tailwind's `max-w-3xl` (Figma's `container/3xl`).
@@ -416,20 +417,25 @@ class _Description extends StatefulWidget {
 }
 
 class _DescriptionState extends State<_Description> {
-  late EditorState _editor = editorOf(widget.details.body);
+  late final _editor = markdownController(widget.details.body);
 
-  /// What GitHub has, as the editor writes it (its own list markers and
-  /// spacing): the box differs from it once something is typed.
-  late String _saved = markdownOf(_editor);
+  /// What GitHub has: the box differs from it once something is typed.
+  late String _saved = widget.details.body;
   bool _dirty = false;
 
-  void _cancel() => setState(() {
-    _editor = editorOf(_saved);
-    _dirty = false;
-  });
+  @override
+  void dispose() {
+    _editor.dispose();
+    super.dispose();
+  }
+
+  void _cancel() {
+    _editor.text = _saved;
+    setState(() => _dirty = false);
+  }
 
   void _save() {
-    final body = markdownOf(_editor);
+    final body = _editor.text;
     setState(() {
       _saved = body;
       _dirty = false;
@@ -441,29 +447,16 @@ class _DescriptionState extends State<_Description> {
   Widget build(BuildContext context) {
     final body = widget.details.body;
     final canEdit = widget.details.viewerCanUpdate && !widget.shown.pending;
-    final lossy = editsLossily(body);
-    if (!canEdit || lossy) {
-      final shown = Box(
+    if (!canEdit) {
+      return Box(
         style: textBoxFrame().constraints(.minHeight(_descriptionHeight)),
         child: body.trim().isEmpty
             ? const _Note('No description')
-            : MarkdownView(body),
-      );
-      if (!canEdit) return shown;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 4,
-        children: [
-          shown,
-          const _Note(
-            'This description has tables or HTML: edit it on GitHub.',
-          ),
-        ],
+            : MarkdownView(body, compact: true),
       );
     }
     return TextBox(
-      key: ObjectKey(_editor),
-      editor: _editor,
+      controller: _editor,
       hint: 'Add a description',
       minHeight: _descriptionHeight,
       showButtons: _dirty,
@@ -471,7 +464,7 @@ class _DescriptionState extends State<_Description> {
         if (_dirty) _save();
       },
       onChanged: () {
-        final dirty = markdownOf(_editor) != _saved;
+        final dirty = _editor.text != _saved;
         if (dirty != _dirty) setState(() => _dirty = dirty);
       },
       buttons: [
@@ -676,11 +669,22 @@ class _CommentView extends StatefulWidget {
 
 class _CommentViewState extends State<_CommentView> {
   final _menu = MenuController();
-  EditorState? _editing;
+  CodeForgeController? _editing;
 
-  /// Tables and HTML would be lost by editing it here.
-  bool get _canEdit =>
-      widget.comment.viewerCanUpdate && !editsLossily(widget.comment.body);
+  bool get _canEdit => widget.comment.viewerCanUpdate;
+
+  @override
+  void dispose() {
+    _editing?.dispose();
+    super.dispose();
+  }
+
+  void _stopEditing() {
+    final editing = _editing;
+    setState(() => _editing = null);
+    // Once the box has let go of it.
+    WidgetsBinding.instance.addPostFrameCallback((_) => editing?.dispose());
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -723,7 +727,7 @@ class _CommentViewState extends State<_CommentView> {
               ),
               if (_editing case final editor?)
                 TextBox(
-                  editor: editor,
+                  controller: editor,
                   hint: 'Comment',
                   autofocus: true,
                   minHeight: 96,
@@ -732,13 +736,13 @@ class _CommentViewState extends State<_CommentView> {
                     Button(
                       'Cancel',
                       variant: ButtonVariant.secondary,
-                      onPress: () => setState(() => _editing = null),
+                      onPress: _stopEditing,
                     ),
                     Button('Save', onPress: () => _saveEdit(editor)),
                   ],
                 )
               else
-                MarkdownView(c.body),
+                MarkdownView(c.body, compact: true),
             ],
           ),
         ),
@@ -746,9 +750,10 @@ class _CommentViewState extends State<_CommentView> {
     );
   }
 
-  void _saveEdit(EditorState editor) {
-    setState(() => _editing = null);
-    issueView.editComment(widget.comment.id, markdownOf(editor));
+  void _saveEdit(CodeForgeController editor) {
+    final body = editor.text;
+    _stopEditing();
+    issueView.editComment(widget.comment.id, body);
   }
 
   List<MenuEntry> _entries() {
@@ -758,7 +763,7 @@ class _CommentViewState extends State<_CommentView> {
         MenuItem(
           'Edit',
           icon: Icons.edit,
-          onSelect: () => setState(() => _editing = editorOf(c.body)),
+          onSelect: () => setState(() => _editing = markdownController(c.body)),
         ),
       if (_canEdit && c.viewerCanDelete) const MenuSeparator(),
       if (c.viewerCanDelete)
@@ -784,12 +789,18 @@ class _Composer extends StatefulWidget {
 }
 
 class _ComposerState extends State<_Composer> {
-  EditorState _editor = editorOf('');
+  final _editor = markdownController();
   bool _empty = true;
   bool _sending = false;
 
+  @override
+  void dispose() {
+    _editor.dispose();
+    super.dispose();
+  }
+
   Future<void> _send() async {
-    final body = markdownOf(_editor);
+    final body = _editor.text.trim();
     if (_sending || body.isEmpty) return;
     setState(() => _sending = true);
     final sent = await issueView.addComment(body);
@@ -797,7 +808,7 @@ class _ComposerState extends State<_Composer> {
     setState(() {
       _sending = false;
       if (sent) {
-        _editor = editorOf('');
+        _editor.text = '';
         _empty = true;
       }
     });
@@ -811,12 +822,11 @@ class _ComposerState extends State<_Composer> {
       Avatar(login: userState.user.peek()?.login ?? '', size: 32),
       Expanded(
         child: TextBox(
-          key: ObjectKey(_editor),
-          editor: _editor,
+          controller: _editor,
           hint: 'Leave a comment',
           onSubmit: _send,
           onChanged: () {
-            final empty = markdownOf(_editor).isEmpty;
+            final empty = _editor.text.trim().isEmpty;
             if (empty != _empty) setState(() => _empty = empty);
           },
           buttons: [

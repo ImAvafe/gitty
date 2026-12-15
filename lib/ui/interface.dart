@@ -2,7 +2,7 @@
 /// them. The sidebar's edge drags to resize it; its toggle hides it.
 library;
 
-import 'package:appflowy_editor/appflowy_editor.dart' show AppFlowyEditor;
+import 'package:code_forge/code_forge.dart' show CodeForge;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -39,7 +39,7 @@ bool _typing() {
   if (context == null) return false;
   return context.widget is EditableText ||
       context.findAncestorStateOfType<EditableTextState>() != null ||
-      context.findAncestorWidgetOfExactType<AppFlowyEditor>() != null;
+      context.findAncestorWidgetOfExactType<CodeForge>() != null;
 }
 
 /// Command-K toggles the search modal.
