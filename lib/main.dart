@@ -1,7 +1,10 @@
+import 'dart:ui' show AppExitResponse;
+
 import 'package:flutter/widgets.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'app.dart';
+import 'state/terminal.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,6 +24,13 @@ Future<void> main() async {
     await windowManager.show();
     await windowManager.focus();
   });
+  // Quitting saves the terminals' tabs first.
+  AppLifecycleListener(
+    onExitRequested: () async {
+      await terminals.save();
+      return AppExitResponse.exit;
+    },
+  );
   connectGitHub();
   runApp(const GitDashApp());
 }

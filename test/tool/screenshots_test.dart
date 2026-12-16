@@ -4,6 +4,7 @@
 // (into build/screenshots/).
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -24,6 +25,7 @@ import 'package:gitdash/state/navigation.dart';
 import 'package:gitdash/state/preferences.dart';
 import 'package:gitdash/state/repositories.dart';
 import 'package:gitdash/state/search.dart';
+import 'package:gitdash/state/terminal.dart';
 import 'package:gitdash/ui/task_modal.dart';
 import 'package:gitdash/state/user.dart';
 import 'package:gitdash/ui/confirm_modal.dart';
@@ -150,6 +152,29 @@ Details _details() {
   );
 }
 
+/// A terminal's shell, showing what one might.
+class _SampleShell implements Shell {
+  @override
+  int? get pid => null;
+  @override
+  Stream<List<int>> get output => Stream.value(
+    ('\x1b[32mavafe@mac\x1b[0m \x1b[34m~/Git/gitdash\x1b[0m % git status\r\n'
+            'On branch main\r\n'
+            'Changes not staged for commit:\r\n'
+            '\t\x1b[31mmodified:   lib/ui/interface.dart\x1b[0m\r\n\r\n'
+            '\x1b[32mavafe@mac\x1b[0m \x1b[34m~/Git/gitdash\x1b[0m % ')
+        .codeUnits,
+  );
+  @override
+  Future<void> get exited => Completer<void>().future;
+  @override
+  void write(String data) {}
+  @override
+  void resize(int rows, int columns) {}
+  @override
+  void kill() {}
+}
+
 Future<void> _shot(WidgetTester tester, String name) async {
   await tester.pump(const Duration(milliseconds: 300));
   final boundary = tester.renderObject(
@@ -236,6 +261,7 @@ void main() {
     await tester.pump();
     await _shot(tester, '5b-new-task');
     taskRequest.value = null;
+
     search.show();
     search.setQuery('g');
     await tester.pump();
@@ -315,7 +341,15 @@ void main() {
     docs.opened.value = null;
     await tester.pump();
 
+    startShell = (_) => _SampleShell();
+    terminals.autosave = null;
+    terminals.show();
+    await tester.pumpAndSettle();
+    await _shot(tester, '10-terminal');
     preferences.appearance.value = Appearance.dark;
+    await tester.pumpAndSettle();
+    await _shot(tester, '10b-terminal-dark');
+    terminals.reset();
     await tester.pump();
     await _shot(tester, '8-board-dark');
   }, skip: _skip);

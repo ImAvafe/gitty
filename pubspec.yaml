@@ -44,6 +44,8 @@ dependencies:
   gpt_markdown: ^1.4.2
   code_forge: ^12.3.2
   re_highlight: ^0.0.3
+  xterm: ^4.0.0
+  flutter_pty: ^0.4.2
 
 dev_dependencies:
   flutter_test:

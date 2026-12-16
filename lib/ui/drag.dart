@@ -28,6 +28,30 @@ Rect? _measure(GlobalKey key) {
   return box.localToGlobal(Offset.zero) & box.size;
 }
 
+final linkDrag = LinkDrag._();
+
+/// What a drag would paste into the terminal: the dragged tasks' or doc's
+/// GitHub links, while one is under way.
+class LinkDrag {
+  LinkDrag._();
+
+  List<String>? urls;
+
+  /// The terminal pane, where they drop.
+  final target = GlobalKey();
+
+  void start(Iterable<String> links) =>
+      urls = links.isEmpty ? null : links.toList();
+
+  void startIssues(Iterable<IssueId> ids) =>
+      start([for (final id in ids) ?issues.find(id)?.url]);
+
+  void end() => urls = null;
+
+  /// Whether `pointer` is over the terminal.
+  bool covers(Offset pointer) => _measure(target)?.contains(pointer) ?? false;
+}
+
 final boardDrag = BoardDrag._();
 
 /// A board card being dragged.
@@ -97,7 +121,8 @@ class BoardDrag {
   void update(Offset pointer) {
     final issue = dragging.peek();
     if (issue == null) return;
-    final column = _nearestColumn(pointer.dx);
+    // Over the terminal under a column, the drop is its link, not a move.
+    final column = linkDrag.covers(pointer) ? null : _nearestColumn(pointer.dx);
     (String, IssueId?)? landing;
     if (column != null) {
       final after = _slotAfter<IssueId>(_tops[column] ?? const [], pointer.dy);
@@ -113,7 +138,7 @@ class BoardDrag {
 
   void end(Offset pointer) {
     final repo = _repo;
-    final column = _nearestColumn(pointer.dx);
+    final column = linkDrag.covers(pointer) ? null : _nearestColumn(pointer.dx);
     IssueId? before;
     if (column != null) {
       final tops = _tops[column] ?? const [];

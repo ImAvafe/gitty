@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mix/mix.dart';
 import 'package:signals/signals_flutter.dart';
+import 'package:xterm/xterm.dart' show TerminalView;
 
 import '../state/docs.dart';
 import '../state/issue_view.dart';
@@ -15,6 +16,7 @@ import '../state/issues.dart';
 import '../state/navigation.dart';
 import '../state/repositories.dart';
 import '../state/search.dart';
+import '../state/terminal.dart';
 import '../theme/gitdash_theme.dart';
 import 'add_repository_modal.dart';
 import 'commit_modal.dart';
@@ -29,6 +31,7 @@ import 'search_modal.dart';
 import 'selection.dart';
 import 'sidebar.dart';
 import 'task.dart' show copyTaskLinks;
+import 'terminal_pane.dart';
 
 /// The sidebar's width in Figma, and the range a drag keeps it, and the docs
 /// sidebar, in.
@@ -36,9 +39,22 @@ const _sidebarWidth = 256.0;
 const _sidebarMin = 200.0;
 const _sidebarMax = 400.0;
 
-/// Whether the keyboard focus is in a text field or a Markdown box, which
-/// take Command-C for their own text.
+/// The terminal pane's height until its edge is dragged, its smallest, and
+/// what a drag leaves of the page above it.
+const _terminalHeight = 280.0;
+const _terminalMin = 120.0;
+const _pageMin = 200.0;
+
+/// Whether the keyboard focus is in the terminal.
+bool _inTerminal() =>
+    FocusManager.instance.primaryFocus?.context
+        ?.findAncestorWidgetOfExactType<TerminalView>() !=
+    null;
+
+/// Whether the keyboard focus is in a text field, a Markdown box or the
+/// terminal, which take Command-C for their own text.
 bool _typing() {
+  if (_inTerminal()) return true;
   final context = FocusManager.instance.primaryFocus?.context;
   if (context == null) return false;
   return context.widget is EditableText ||
@@ -57,7 +73,8 @@ bool _docTakesEscape() {
       docs.pendingCommit.peek() != null ||
       nameRequest.peek() != null ||
       confirmation.peek() != null ||
-      menuHasFocus()) {
+      menuHasFocus() ||
+      _inTerminal()) {
     return false;
   }
   final context = FocusManager.instance.primaryFocus?.context;
@@ -85,6 +102,7 @@ class Interface extends StatefulWidget {
 class _InterfaceState extends State<Interface> {
   final _sidebarWidthSignal = signal(_sidebarWidth);
   final _docsWidthSignal = signal(docsSidebarWidth);
+  final _terminalHeightSignal = signal(_terminalHeight);
 
   @override
   void initState() {
@@ -120,6 +138,12 @@ class _InterfaceState extends State<Interface> {
       return true;
     }
     final keyboard = HardwareKeyboard.instance;
+    // Control-` shows or hides the terminal.
+    if (event.logicalKey == LogicalKeyboardKey.backquote &&
+        keyboard.isControlPressed) {
+      terminals.toggle();
+      return true;
+    }
     if (event.logicalKey == LogicalKeyboardKey.keyN &&
         keyboard.isMetaPressed &&
         !keyboard.isShiftPressed &&
@@ -165,6 +189,51 @@ class _InterfaceState extends State<Interface> {
     return false;
   }
 
+  /// The page, with the terminal under it while it is open.
+  Widget _center() => LayoutBuilder(
+    builder: (context, constraints) => SignalBuilder(
+      builder: (context) {
+        final max = (constraints.maxHeight - _pageMin).clamp(
+          _terminalMin,
+          double.infinity,
+        );
+        final height = _terminalHeightSignal.value.clamp(_terminalMin, max);
+        final open = terminals.shown.value;
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Expanded(child: MainPage()),
+                  if (open) ...[
+                    // The edge's line, drawn by the handle.
+                    const SizedBox(height: 1),
+                    SizedBox(height: height, child: const TerminalPane()),
+                  ],
+                ],
+              ),
+            ),
+            if (open)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: height + 0.5 - _handleWidth / 2,
+                height: _handleWidth,
+                child: _ResizeHandle(
+                  key: const ValueKey('terminal-resize'),
+                  axis: Axis.vertical,
+                  // Dragging up makes it taller.
+                  onDrag: (dy) => _terminalHeightSignal.value = (height - dy)
+                      .clamp(_terminalMin, max),
+                ),
+              ),
+          ],
+        );
+      },
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => Listener(
     // A press on nothing that takes presses (off the tasks) lets go of them
@@ -198,7 +267,7 @@ class _InterfaceState extends State<Interface> {
                                 // The edge's line, drawn by the handle.
                                 const SizedBox(width: 1),
                               ],
-                              const Expanded(child: MainPage()),
+                              Expanded(child: _center()),
                               if (docsOpen) ...[
                                 const SizedBox(width: 1),
                                 SizedBox(
@@ -283,7 +352,14 @@ const _handleWidth = 13.0;
 /// ring's while dragged, in a strip [_handleWidth] wide that takes the
 /// mouse.
 class _ResizeHandle extends StatefulWidget {
-  const _ResizeHandle({super.key, required this.onDrag});
+  const _ResizeHandle({
+    super.key,
+    required this.onDrag,
+    this.axis = Axis.horizontal,
+  });
+
+  /// The way it drags.
+  final Axis axis;
 
   final ValueChanged<double> onDrag;
 
@@ -295,31 +371,44 @@ class _ResizeHandleState extends State<_ResizeHandle> {
   bool _hovered = false;
   bool _active = false;
 
+  void _start(DragStartDetails _) => setState(() => _active = true);
+  void _end(DragEndDetails _) => setState(() => _active = false);
+
   @override
-  Widget build(BuildContext context) => MouseRegion(
-    cursor: SystemMouseCursors.resizeColumn,
-    onEnter: (_) => setState(() => _hovered = true),
-    onExit: (_) => setState(() => _hovered = false),
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      dragStartBehavior: DragStartBehavior.down,
-      onHorizontalDragStart: (_) => setState(() => _active = true),
-      onHorizontalDragUpdate: (d) => widget.onDrag(d.delta.dx),
-      onHorizontalDragEnd: (_) => setState(() => _active = false),
-      child: Center(
-        child: Box(
-          style: BoxStyler()
-              .width(1)
-              .height(double.infinity)
-              .color(
-                _active
-                    ? GD.ring()
-                    : _hovered
-                    ? GD.border()
-                    : const Color(0x00000000),
-              ),
+  Widget build(BuildContext context) {
+    final across = widget.axis == Axis.horizontal;
+    return MouseRegion(
+      cursor: across
+          ? SystemMouseCursors.resizeColumn
+          : SystemMouseCursors.resizeRow,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        dragStartBehavior: DragStartBehavior.down,
+        onHorizontalDragStart: across ? _start : null,
+        onHorizontalDragUpdate: across
+            ? (d) => widget.onDrag(d.delta.dx)
+            : null,
+        onHorizontalDragEnd: across ? _end : null,
+        onVerticalDragStart: across ? null : _start,
+        onVerticalDragUpdate: across ? null : (d) => widget.onDrag(d.delta.dy),
+        onVerticalDragEnd: across ? null : _end,
+        child: Center(
+          child: Box(
+            style: BoxStyler()
+                .width(across ? 1 : double.infinity)
+                .height(across ? double.infinity : 1)
+                .color(
+                  _active
+                      ? GD.ring()
+                      : _hovered || !across
+                      ? GD.border()
+                      : const Color(0x00000000),
+                ),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

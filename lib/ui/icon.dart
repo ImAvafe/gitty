@@ -142,6 +142,10 @@ enum Icons {
     20: FluentIcons.panel_right_20_regular,
     24: FluentIcons.panel_right_24_regular,
   }),
+  panelBottom({
+    16: FluentIcons.panel_bottom_20_regular,
+    20: FluentIcons.panel_bottom_20_regular,
+  }),
   arrowUp({
     16: FluentIcons.arrow_up_16_regular,
     20: FluentIcons.arrow_up_20_regular,

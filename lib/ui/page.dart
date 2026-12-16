@@ -14,6 +14,7 @@ import '../state/docs.dart';
 import '../state/issues.dart';
 import '../state/navigation.dart';
 import '../state/repositories.dart';
+import '../state/terminal.dart';
 import '../theme/gitdash_theme.dart';
 import 'common.dart';
 import 'doc_page.dart';
@@ -81,6 +82,8 @@ class MainPage extends SignalWidget {
                           onPress: docs.requestSave,
                         ),
                       ],
+                      if (nav.repository != null && !terminals.open.value)
+                        IconButton(Icons.panelBottom, onPress: terminals.show),
                       if (nav.repository != null && !docs.sidebarOpen.value)
                         IconButton(
                           Icons.panelRight,

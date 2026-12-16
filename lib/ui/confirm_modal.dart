@@ -1,5 +1,5 @@
-/// The prompt a deletion waits on: what goes, Cancel and the destructive
-/// button. Return confirms; Escape, Cancel or a press beside it keeps
+/// The prompt a deletion (or closing a busy terminal) waits on: what goes,
+/// Cancel and the destructive button. Return confirms; Escape, Cancel or a press beside it keeps
 /// everything as it was.
 library;
 
@@ -19,6 +19,7 @@ class Confirmation {
     required this.message,
     required this.action,
     required this.onConfirm,
+    this.onCancel,
   });
 
   final String title;
@@ -27,6 +28,9 @@ class Confirmation {
   /// The destructive button's label ("Delete").
   final String action;
   final VoidCallback onConfirm;
+
+  /// Runs when it is turned down.
+  final VoidCallback? onCancel;
 }
 
 /// The deletion the prompt shows, if one is waiting.
@@ -39,16 +43,22 @@ void confirm({
   required VoidCallback onConfirm,
   String message = "This can't be undone.",
   String action = 'Delete',
+  VoidCallback? onCancel,
 }) {
   confirmation.value = Confirmation(
     title: title,
     message: message,
     action: action,
     onConfirm: onConfirm,
+    onCancel: onCancel,
   );
 }
 
-void _cancel() => confirmation.value = null;
+void _cancel() {
+  final waiting = confirmation.peek();
+  confirmation.value = null;
+  waiting?.onCancel?.call();
+}
 
 void _accept() {
   final waiting = confirmation.peek();

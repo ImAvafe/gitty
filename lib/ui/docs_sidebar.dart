@@ -16,6 +16,7 @@ import '../state/docs.dart';
 import '../state/repositories.dart';
 import '../theme/gitdash_theme.dart';
 import 'common.dart';
+import 'drag.dart';
 import 'icon.dart';
 import 'menu.dart';
 import 'name_modal.dart';
@@ -208,6 +209,7 @@ class _DocsSidebarState extends State<DocsSidebar> {
         icon: Icons.document,
         label: path.split('/').last,
         selected: open?.path == path,
+        link: () => _gitHubUrl(path),
         onPress: () => docs.open(Doc(repo: widget.repo, path: path)),
         onMenu: (press) => _openMenu(press, path),
       ),
@@ -231,6 +233,7 @@ class _DocsSidebarState extends State<DocsSidebar> {
         icon: Icons.document,
         label: path.split('/').last,
         muted: true,
+        link: () => _gitHubUrl(path),
         onPress: () => _openOnGitHub(path),
         onMenu: (press) => _openMenu(press, path),
       ),
@@ -238,9 +241,14 @@ class _DocsSidebarState extends State<DocsSidebar> {
 
   /// The page of a file that isn't a doc.
   void _openOnGitHub(String path) {
+    if (_gitHubUrl(path) case final url?) openUrl(url);
+  }
+
+  /// A file's page on GitHub.
+  String? _gitHubUrl(String path) {
     final repository = repositories.find(widget.repo);
     final load = docs.trees.peek()[widget.repo];
-    if (repository == null || load is! DocsLoaded) return;
+    if (repository == null || load is! DocsLoaded) return null;
     final url = Uri(
       scheme: 'https',
       host: 'github.com',
@@ -251,7 +259,7 @@ class _DocsSidebarState extends State<DocsSidebar> {
         ...path.split('/'),
       ],
     );
-    openUrl('$url');
+    return '$url';
   }
 }
 
@@ -331,6 +339,7 @@ class _Row extends StatelessWidget {
     this.selected = false,
     this.muted = false,
     this.count,
+    this.link,
   });
 
   final int depth;
@@ -343,8 +352,26 @@ class _Row extends StatelessWidget {
 
   /// A number at the row's right.
   final int? count;
+
+  /// A file's page on GitHub: its row drags into the terminal.
+  final String? Function()? link;
+
   @override
-  Widget build(BuildContext context) => GestureDetector(
+  Widget build(BuildContext context) {
+    if (link == null) return _row(context);
+    return LayoutBuilder(
+      builder: (context, constraints) => Draggable<String>(
+        data: label,
+        dragAnchorStrategy: childDragAnchorStrategy,
+        onDragStarted: () => linkDrag.start([?link!()]),
+        onDragEnd: (_) => linkDrag.end(),
+        feedback: SizedBox(width: constraints.maxWidth, child: _row(context)),
+        child: _row(context),
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context) => GestureDetector(
     onSecondaryTapUp: onMenu,
     child: PressableBox(
       mouseCursor: buttonCursor,

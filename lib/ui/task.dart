@@ -213,7 +213,7 @@ class IssueTask extends StatelessWidget {
     final model = _model();
     if (type == TaskType.list) {
       if (_inInbox && !issue.isPending) return _inboxRow(model);
-      return TaskRow(model: model, type: TaskType.list);
+      return _assignedRow(model);
     }
     final Issue(:id, :repo) = issue;
     return DragRegistration(
@@ -223,9 +223,15 @@ class IssueTask extends StatelessWidget {
         builder: (context, constraints) => Draggable<IssueId>(
           data: id,
           dragAnchorStrategy: childDragAnchorStrategy,
-          onDragStarted: () => boardDrag.start(repo, id),
+          onDragStarted: () {
+            boardDrag.start(repo, id);
+            linkDrag.startIssues(boardDrag.group(repo, id));
+          },
           onDragUpdate: (details) => boardDrag.update(details.globalPosition),
-          onDragEnd: (details) => boardDrag.end(_pointer),
+          onDragEnd: (details) {
+            boardDrag.end(_pointer);
+            linkDrag.end();
+          },
           feedback: SignalBuilder(
             builder: (context) => TaskGhost(
               title: issue.title,
@@ -261,6 +267,27 @@ class IssueTask extends StatelessWidget {
 }
 
 extension on IssueTask {
+  /// An Assigned row, which drags only into the terminal.
+  Widget _assignedRow(TaskModel model) {
+    final id = issue.id;
+    return LayoutBuilder(
+      builder: (context, constraints) => Draggable<IssueId>(
+        data: id,
+        dragAnchorStrategy: childDragAnchorStrategy,
+        onDragStarted: () => linkDrag.startIssues(selection.issueGroup(id)),
+        onDragEnd: (_) => linkDrag.end(),
+        feedback: TaskGhost(
+          title: issue.title,
+          status: StatusKind.of(issue.status),
+          type: TaskType.list,
+          width: constraints.maxWidth,
+          count: selection.issueGroup(id).length,
+        ),
+        child: TaskRow(model: model, type: TaskType.list),
+      ),
+    );
+  }
+
   /// An Inbox draft's row, which drags onto a sidebar board.
   Widget _inboxRow(TaskModel model) {
     final id = issue.id;
@@ -268,9 +295,15 @@ extension on IssueTask {
       builder: (context, constraints) => Draggable<IssueId>(
         data: id,
         dragAnchorStrategy: childDragAnchorStrategy,
-        onDragStarted: () => inboxDrag.start(id),
+        onDragStarted: () {
+          inboxDrag.start(id);
+          linkDrag.startIssues(inboxDrag.group(id));
+        },
         onDragUpdate: (details) => inboxDrag.update(details.globalPosition),
-        onDragEnd: (_) => inboxDrag.end(_pointer),
+        onDragEnd: (_) {
+          inboxDrag.end(_pointer);
+          linkDrag.end();
+        },
         feedback: TaskGhost(
           title: issue.title,
           status: StatusKind.of(issue.status),

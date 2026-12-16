@@ -21,6 +21,9 @@ const fontMono = 'RobotoMono';
 abstract final class GD {
   static const background = ColorToken('gd-background');
   static const foreground = ColorToken('gd-foreground');
+
+  /// Behind the terminal: a shade darker than `background`.
+  static const terminal = ColorToken('gd-terminal');
   static const card = ColorToken('gd-card');
   static const popover = ColorToken('gd-popover');
   static const primary = ColorToken('gd-primary');
@@ -78,6 +81,7 @@ abstract final class GD {
 
 final _light = <ColorToken, Color>{
   GD.background: Color(0xFFF9FAFB),
+  GD.terminal: Color(0xFFF4F5F7),
   GD.foreground: Color(0xFF1F2937),
   GD.card: Color(0xFFFFFFFF),
   GD.popover: Color(0xFFFFFFFF),
@@ -120,6 +124,7 @@ final _light = <ColorToken, Color>{
 
 final _dark = <ColorToken, Color>{
   GD.background: Color(0xFF161618),
+  GD.terminal: Color(0xFF121214),
   GD.foreground: Color(0xFFE6E6E9),
   GD.card: Color(0xFF1F1F23),
   GD.popover: Color(0xFF242428),

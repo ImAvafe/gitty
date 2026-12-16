@@ -2,8 +2,7 @@
 /// can't hold. That is the boards' order in the sidebar and which are
 /// favorites (by their GitDash Project's node id), and the appearance, as
 /// JSON in the app's data directory (`~/Library/Application
-/// Support/io.github.imavafe.GitDash`, inside the app's sandbox
-/// container). Which repositories are added, and what they are called, are
+/// Support/io.github.imavafe.GitDash`). Which repositories are added, and what they are called, are
 /// on GitHub (`state/repositories.dart`). The GitHub token is not here:
 /// it is in the Keychain (`github/native.dart`).
 library;
@@ -95,9 +94,40 @@ File? _path() {
   );
 }
 
+/// Where `home`'s sandbox container kept the file, while the app was
+/// sandboxed.
+@visibleForTesting
+File containerFile(String home) => File(
+  '$home/Library/Containers/io.github.imavafe.gitdash/Data/Library/'
+  'Application Support/io.github.imavafe.GitDash/$_file',
+);
+
+/// Copies what a sandboxed GitDash saved to `path`, if nothing is there yet.
+@visibleForTesting
+void migrate(File old, File path) {
+  try {
+    if (path.existsSync() || !old.existsSync()) return;
+    path.parent.createSync(recursive: true);
+    old.copySync(path.path);
+  } catch (e) {
+    developer.log('store: could not copy ${old.path}: $e', name: 'gitdash');
+  }
+}
+
+/// `name` in the app's data directory, for what is kept in a file of its
+/// own.
+File? dataFile(String name) {
+  final path = _path();
+  return path == null ? null : File('${path.parent.path}/$name');
+}
+
 /// What was saved; nothing on the first run (or if the file is unreadable).
 Saved load() {
   final path = _path();
+  final home = Platform.environment['HOME'];
+  if (testFile == null && path != null && home != null) {
+    migrate(containerFile(home), path);
+  }
   if (path == null || !path.existsSync()) return Saved();
   try {
     return Saved.fromJson(
