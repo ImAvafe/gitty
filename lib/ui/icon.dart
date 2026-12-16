@@ -121,6 +121,21 @@ enum Icons {
     20: FluentIcons.person_add_20_regular,
     24: FluentIcons.person_add_24_regular,
   }),
+  complete({
+    16: FluentIcons.checkmark_circle_16_regular,
+    20: FluentIcons.checkmark_circle_20_regular,
+    24: FluentIcons.checkmark_circle_24_regular,
+  }),
+  reopen({
+    16: FluentIcons.arrow_counterclockwise_16_regular,
+    20: FluentIcons.arrow_counterclockwise_20_regular,
+    24: FluentIcons.arrow_counterclockwise_24_regular,
+  }),
+  link({
+    16: FluentIcons.link_16_regular,
+    20: FluentIcons.link_20_regular,
+    24: FluentIcons.link_24_regular,
+  }),
   edit({
     16: FluentIcons.edit_16_regular,
     20: FluentIcons.edit_20_regular,

@@ -19,13 +19,24 @@ bool isMarkdown(String path) {
 
 /// The Markdown files on a repository's default branch.
 class DocsTree {
-  const DocsTree({required this.branch, required this.paths});
+  const DocsTree({
+    required this.branch,
+    required this.paths,
+    this.others = const [],
+    this.truncated = false,
+  });
 
   /// The default branch's name.
   final String branch;
 
   /// The Markdown files' paths, sorted.
   final List<String> paths;
+
+  /// The other files' paths.
+  final List<String> others;
+
+  /// Whether GitHub left files out, the repository having too many.
+  final bool truncated;
 }
 
 /// The Markdown files on `nameWithOwner`'s default branch; an empty tree
@@ -64,12 +75,16 @@ Future<DocsTree> docsTree(String token, String nameWithOwner) async {
   if (tree['truncated'] == true) {
     developer.log('$nameWithOwner: tree truncated', name: 'gitdash');
   }
-  final paths = [
+  final files = [
     for (final entry in (tree['tree'] as List? ?? const []).whereType<Json>())
-      if (entry['type'] == 'blob' && isMarkdown(entry['path'] as String))
-        entry['path'] as String,
+      if (entry['type'] == 'blob') entry['path'] as String,
   ]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-  return DocsTree(branch: branch, paths: paths);
+  return DocsTree(
+    branch: branch,
+    paths: [...files.where(isMarkdown)],
+    others: [...files.where((f) => !isMarkdown(f))],
+    truncated: tree['truncated'] == true,
+  );
 }
 
 /// A doc as read: its text, and the commit `branch` was at when it was read
@@ -112,6 +127,27 @@ Future<DocFile> docFile(
   return DocFile(text: blob['text'] as String? ?? '', headOid: head);
 }
 
+/// The commit `branch` of `nameWithOwner` is at.
+Future<String> branchHead(
+  String token,
+  String nameWithOwner,
+  String branch,
+) async {
+  final (owner, name) = _split(nameWithOwner);
+  final data = await query(
+    token,
+    r'''query($owner: String!, $name: String!, $ref: String!) {
+  repository(owner: $owner, name: $name) {
+    ref(qualifiedName: $ref) { target { oid } }
+  }
+}''',
+    {'owner': owner, 'name': name, 'ref': 'refs/heads/$branch'},
+  );
+  final head = data['repository']?['ref']?['target']?['oid'] as String?;
+  if (head == null) throw OtherError('$branch is gone');
+  return head;
+}
+
 /// Commits `text` as `path` on `branch`, after `expectedHeadOid` (GitHub
 /// refuses it if the branch has moved on since). Returns the new commit's
 /// oid.
@@ -123,6 +159,25 @@ Future<String> commitDoc(
   required String path,
   required String text,
   required String message,
+}) => commitFiles(
+  token,
+  nameWithOwner: nameWithOwner,
+  branch: branch,
+  expectedHeadOid: expectedHeadOid,
+  additions: {path: text},
+  message: message,
+);
+
+/// Commits `additions` (each path's text) and `deletions` in one commit, as
+/// [commitDoc] does.
+Future<String> commitFiles(
+  String token, {
+  required String nameWithOwner,
+  required String branch,
+  required String expectedHeadOid,
+  required String message,
+  Map<String, String> additions = const {},
+  List<String> deletions = const [],
 }) async {
   final data = await query(
     token,
@@ -139,7 +194,11 @@ Future<String> commitDoc(
         'expectedHeadOid': expectedHeadOid,
         'fileChanges': {
           'additions': [
-            {'path': path, 'contents': base64.encode(utf8.encode(text))},
+            for (final MapEntry(key: path, value: text) in additions.entries)
+              {'path': path, 'contents': base64.encode(utf8.encode(text))},
+          ],
+          'deletions': [
+            for (final path in deletions) {'path': path},
           ],
         },
       },

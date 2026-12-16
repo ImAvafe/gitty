@@ -8,6 +8,7 @@ import 'package:flutter/material.dart' show DefaultMaterialLocalizations;
 import 'package:flutter/widgets.dart';
 import 'package:signals/signals_flutter.dart';
 
+import 'state/navigation.dart';
 import 'state/preferences.dart';
 import 'state/repositories.dart';
 import 'state/user.dart';
@@ -30,6 +31,13 @@ void connectGitHub() {
           developer.log('GitHub sign-in: $message', name: 'gitdash');
         default:
       }
+    });
+  });
+  // Opening a board fetches it anew.
+  effect(() {
+    final nav = navigation.selected.value;
+    untracked(() {
+      if (userState.signIn.peek() is SignedIn) repositories.refreshShown(nav);
     });
   });
 }

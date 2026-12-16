@@ -113,6 +113,10 @@ class Docs {
     ],
   );
 
+  /// Folders made here with no file yet: git keeps none, so they last until
+  /// a doc is made in them, or the app closes.
+  final newFolders = signal<Map<RepoId, Set<String>>>(const {});
+
   /// The open doc, if one is.
   final opened = signal<OpenDoc?>(null);
 
@@ -136,25 +140,196 @@ class Docs {
     return open != null && open.doc.repo == repo ? open : null;
   }
 
-  /// Loads `repo`'s docs, unless they are loaded or loading; `force` loads
-  /// them again.
-  Future<void> load(RepoId repo, {bool force = false}) async {
-    final current = trees.peek()[repo];
-    if (!force && (current is DocsLoaded || current is DocsLoading)) return;
+  /// The trees being fetched.
+  final _loading = <RepoId, Future<void>>{};
+
+  /// Each doc's text as last read or committed.
+  final _files = <Doc, ({String branch, String text, String headOid})>{};
+
+  /// Drops what was fetched (signing out).
+  void forget() {
+    _files.clear();
+    trees.value = const {};
+    newFolders.value = const {};
+  }
+
+  /// Fetches `repo`'s docs (anew, those fetched before showing until they
+  /// come).
+  Future<void> load(RepoId repo) =>
+      _loading[repo] ??= _load(repo).whenComplete(() => _loading.remove(repo));
+
+  Future<void> _load(RepoId repo) async {
     final repository = repositories.find(repo);
     final t = token;
     if (repository == null || t == null) return;
-    _setTree(repo, const DocsLoading());
+    final had = trees.peek()[repo] is DocsLoaded;
+    if (!had) _setTree(repo, const DocsLoading());
     try {
       final tree = await api.docsTree(t, repository.nameWithOwner);
       _setTree(repo, DocsLoaded(tree));
     } catch (error) {
-      _setTree(repo, DocsFailed('$error'));
+      if (had) {
+        repositories.fail("Could not load the docs: $error");
+      } else {
+        _setTree(repo, DocsFailed('$error'));
+      }
     }
   }
 
   void _setTree(RepoId repo, DocsLoad load) =>
       trees.value = {...trees.peek(), repo: load};
+
+  /// Shows the folder `path` in `repo`'s tree; see [newFolders].
+  void addFolder(RepoId repo, String path) =>
+      _setFolders(repo, {...?newFolders.peek()[repo], path});
+
+  void _setFolders(RepoId repo, Set<String> folders) =>
+      newFolders.value = {...newFolders.peek(), repo: folders};
+
+  /// Commits an empty doc at `path` and opens it to edit.
+  Future<void> create(RepoId repo, String path) async {
+    final repository = repositories.find(repo);
+    final t = token;
+    if (repository == null || t == null) return;
+    try {
+      await load(repo);
+      final tree = switch (trees.peek()[repo]) {
+        DocsLoaded(:final tree) => tree,
+        _ => throw StateError("Couldn't load the docs"),
+      };
+      if (tree.paths.contains(path) || tree.others.contains(path)) {
+        throw StateError('It already exists');
+      }
+      final oid = await api.commitFiles(
+        t,
+        nameWithOwner: repository.nameWithOwner,
+        branch: tree.branch,
+        expectedHeadOid: await api.branchHead(
+          t,
+          repository.nameWithOwner,
+          tree.branch,
+        ),
+        additions: {path: ''},
+        message: 'Create $path',
+      );
+      _setTree(
+        repo,
+        DocsLoaded(
+          api.DocsTree(
+            branch: tree.branch,
+            paths: [...tree.paths, path]
+              ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase())),
+            others: tree.others,
+            truncated: tree.truncated,
+          ),
+        ),
+      );
+      // Its folders are on GitHub now.
+      _setFolders(repo, {
+        for (final f in newFolders.peek()[repo] ?? const <String>{})
+          if (!path.startsWith('$f/')) f,
+      });
+      final doc = Doc(repo: repo, path: path);
+      _files[doc] = (branch: tree.branch, text: '', headOid: oid);
+      open(doc);
+    } catch (error) {
+      repositories.fail('Could not create $path: $error');
+    }
+  }
+
+  /// Asks, then deletes the doc `path`, or (`folder`) everything in the
+  /// folder `path`, the files the tree doesn't show included.
+  Future<void> delete(RepoId repo, String path, {bool folder = false}) async {
+    // What is there now, so the prompt names all that goes.
+    await load(repo);
+    final tree = switch (trees.peek()[repo]) {
+      DocsLoaded(:final tree) => tree,
+      _ => null,
+    };
+    if (tree == null) return;
+    if (folder && tree.truncated) {
+      repositories.fail(
+        'Could not delete $path: GitHub lists only some of the files in a '
+        'repository this large.',
+      );
+      return;
+    }
+    bool under(String p) => folder ? p.startsWith('$path/') : p == path;
+    final docs = tree.paths.where(under).toList();
+    final others = tree.others.where(under).toList();
+    void forgetFolders() => _setFolders(repo, {
+      for (final f in newFolders.peek()[repo] ?? const <String>{})
+        if (!folder || (f != path && !under(f))) f,
+    });
+    // Only made here: nothing to commit.
+    if (docs.isEmpty && others.isEmpty) return forgetFolders();
+    final name = path.split('/').last;
+    const shown = 5;
+    confirm(
+      title: 'Delete $name?',
+      message: [
+        folder
+            ? 'Deletes everything in $path from ${tree.branch} on GitHub.'
+            : 'Deletes $path from ${tree.branch} on GitHub.',
+        if (others.isNotEmpty) ...[
+          '\nThis includes ${others.length == 1 ? '1 file' : '${others.length} files'} '
+              'the docs tree doesn\'t show:',
+          for (final other in others.take(shown))
+            other.substring(path.length + 1),
+          if (others.length > shown) 'and ${others.length - shown} more',
+        ],
+      ].join('\n'),
+      onConfirm: () async {
+        if (await _delete(repo, path, tree, [...docs, ...others])) {
+          forgetFolders();
+        }
+      },
+    );
+  }
+
+  Future<bool> _delete(
+    RepoId repo,
+    String path,
+    api.DocsTree tree,
+    List<String> files,
+  ) async {
+    final repository = repositories.find(repo);
+    final t = token;
+    if (repository == null || t == null) return false;
+    try {
+      await api.commitFiles(
+        t,
+        nameWithOwner: repository.nameWithOwner,
+        branch: tree.branch,
+        expectedHeadOid: await api.branchHead(
+          t,
+          repository.nameWithOwner,
+          tree.branch,
+        ),
+        deletions: files,
+        message: 'Delete $path',
+      );
+    } catch (error) {
+      repositories.fail('Could not delete $path: $error');
+      return false;
+    }
+    final gone = files.toSet();
+    _setTree(
+      repo,
+      DocsLoaded(
+        api.DocsTree(
+          branch: tree.branch,
+          paths: [...tree.paths.where((p) => !gone.contains(p))],
+          others: [...tree.others.where((p) => !gone.contains(p))],
+          truncated: tree.truncated,
+        ),
+      ),
+    );
+    _files.removeWhere((d, _) => d.repo == repo && gone.contains(d.path));
+    final current = opened.peek()?.doc;
+    if (current?.repo == repo && gone.contains(current?.path)) _close();
+    return true;
+  }
 
   /// Opens `doc` in place of its repository's board, asking first if that
   /// would drop edits to the open one.
@@ -176,12 +351,16 @@ class Docs {
   Future<void> _open(Doc doc) async {
     final open = OpenDoc(doc);
     final previous = opened.peek();
+    // Its text as last read shows until it is read again.
+    if (_files[doc] case final file?) {
+      _show(open, file.branch, file.text, file.headOid);
+    }
     batch(() {
       opened.value = open;
       dirty.value = false;
       editing.value = false;
     });
-    _dispose(previous);
+    _dispose(previous?.source);
     await _read(open);
   }
 
@@ -196,7 +375,7 @@ class Docs {
     };
     try {
       if (branch == null) {
-        await load(open.doc.repo, force: true);
+        await load(open.doc.repo);
         branch = switch (trees.peek()[open.doc.repo]) {
           DocsLoaded(:final tree) => tree.branch,
           _ => throw StateError("Couldn't find the default branch"),
@@ -208,18 +387,40 @@ class Docs {
         branch,
         open.doc.path,
       );
-      open
-        ..branch = branch
-        ..saved = file.text
-        ..headOid = file.headOid
-        ..error = null
-        ..source = (CodeForgeController()
-          ..text = file.text
-          ..addListener(edited));
+      final source = open.source;
+      // Edits made to the cached text stay, to be committed over the head
+      // they were made on.
+      if (source != null && source.text != open.saved) return;
+      _files[open.doc] = (
+        branch: branch,
+        text: file.text,
+        headOid: file.headOid,
+      );
+      if (source == null || file.text != open.saved) {
+        _show(open, branch, file.text, file.headOid);
+        _dispose(source);
+      } else {
+        open.headOid = file.headOid;
+      }
     } catch (error) {
-      open.error = '$error';
+      if (open.source == null) {
+        open.error = '$error';
+      } else {
+        repositories.fail('Could not reload ${open.doc.name}: $error');
+      }
     }
     _changed(open);
+  }
+
+  void _show(OpenDoc open, String branch, String text, String headOid) {
+    open
+      ..branch = branch
+      ..saved = text
+      ..headOid = headOid
+      ..error = null
+      ..source = (CodeForgeController()
+        ..text = text
+        ..addListener(edited));
   }
 
   void _changed(OpenDoc open) {
@@ -248,12 +449,11 @@ class Docs {
       opened.value = null;
       dirty.value = false;
     });
-    _dispose(previous);
+    _dispose(previous?.source);
   }
 
-  /// Lets go of a doc no longer open, once the page has let go of it.
-  void _dispose(OpenDoc? doc) {
-    final source = doc?.source;
+  /// Lets go of a source no longer shown, once the page has let go of it.
+  void _dispose(CodeForgeController? source) {
     if (source == null) return;
     SchedulerBinding.instance
       ..addPostFrameCallback((_) => source.dispose())
@@ -326,6 +526,7 @@ class Docs {
       open
         ..saved = text
         ..headOid = oid;
+      _files[open.doc] = (branch: pending.branch, text: text, headOid: oid);
       // Edits made while it was on its way stay unsaved.
       if (opened.peek() == open) edited();
       _changed(open);

@@ -289,8 +289,6 @@ void main() {
       ),
     };
     await tester.pump();
-    await tester.tap(find.text('docs'));
-    await tester.pump();
     const source =
         '# Architecture\n\nGitDash talks to **GitHub** directly: no server '
         'of its own.\n\n## State\n\n- `state/` holds signals\n- `ui/` '

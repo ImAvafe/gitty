@@ -553,6 +553,52 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets('Add assignee lists people once they load', (tester) async {
+    _seed();
+    issueView.assignable.value = null;
+    issueView.open.value = CardShown(const IssueId(1));
+    issueView.details.value = Ready(_details());
+    await _pump(tester);
+    await tester.tap(find.text('Add assignee'));
+    await tester.pump();
+    expect(find.text('Loading…'), findsOneWidget);
+
+    issueView.assignable.value = const [
+      Person(id: 'U9', login: 'newcomer', avatarUrl: ''),
+    ];
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('newcomer'), findsOneWidget);
+    issueView.open.value = null;
+    await tester.pump();
+  });
+
+  testWidgets('a right click in the docs tree makes a folder', (tester) async {
+    _seed();
+    final gitdash = RepoId.of('ImAvafe/gitdash');
+    navigation.selected.value = RepositoryNav(gitdash);
+    docs.trees.value = {
+      gitdash: const DocsLoaded(
+        DocsTree(branch: 'main', paths: ['docs/guide.md']),
+      ),
+    };
+    await _pump(tester);
+    await tester.tap(find.text('guide.md'), buttons: kSecondaryButton);
+    await tester.pump();
+    expect(find.text('New document'), findsOneWidget);
+    expect(find.text('Delete'), findsOneWidget);
+    await tester.tap(find.text('New folder'));
+    await tester.pump();
+    expect(find.text('In docs.'), findsOneWidget);
+    await tester.enterText(find.byType(EditableText).last, 'design');
+    await tester.tap(find.byKey(const ValueKey('create')));
+    await tester.pump();
+    expect(find.text('design'), findsOneWidget);
+    expect(docs.newFolders.value[gitdash], {'docs/design'});
+    docs.newFolders.value = const {};
+    await tester.pump();
+  });
+
   testWidgets('docs open from their sidebar; Command-S asks for a commit '
       'message', (tester) async {
     _seed();
@@ -565,10 +611,13 @@ void main() {
     };
     await _pump(tester);
     expect(find.text('README.md'), findsOneWidget);
+    // Folders start open; a press closes one.
+    expect(find.text('guide.md'), findsOneWidget);
+    await tester.tap(find.text('docs'));
+    await tester.pump();
     expect(find.text('guide.md'), findsNothing);
     await tester.tap(find.text('docs'));
     await tester.pump();
-    expect(find.text('guide.md'), findsOneWidget);
 
     // As if read from GitHub.
     docs.opened.value = OpenDoc(Doc(repo: gitdash, path: 'docs/guide.md'))

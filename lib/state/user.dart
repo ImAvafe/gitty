@@ -9,6 +9,8 @@ import '../github/api.dart' as api;
 import '../github/device_flow.dart' as device_flow;
 import '../github/graphql.dart';
 import '../github/native.dart';
+import 'docs.dart';
+import 'issue_view.dart';
 import 'issues.dart';
 import 'repositories.dart';
 
@@ -178,6 +180,8 @@ class UserState {
   void signOut() {
     issues.list.value = const [];
     repositories.list.value = const [];
+    issueView.forget();
+    docs.forget();
     _token = null;
     Keychain.delete();
     batch(() {

@@ -74,8 +74,10 @@ class _TabButtonState extends State<TabButton> {
 
   Nav get target => widget.target;
 
-  void _openMenu() {
-    if (target.repository != null) _menu.open();
+  void _openMenu(TapUpDetails press) {
+    if (target.repository != null) {
+      _menu.open(position: press.globalPosition);
+    }
   }
 
   @override
@@ -89,7 +91,7 @@ class _TabButtonState extends State<TabButton> {
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
         child: GestureDetector(
-          onSecondaryTapUp: (_) => _openMenu(),
+          onSecondaryTapUp: _openMenu,
           child: PressableBox(
             mouseCursor: buttonCursor,
             onPress: () => switch (target) {
@@ -127,7 +129,7 @@ class _TabButtonState extends State<TabButton> {
                     opacity: _hovered || _menuOpen ? 1 : 0,
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: _openMenu,
+                      onTapUp: _openMenu,
                       child: const GitIcon(Icons.more, size: 16),
                     ),
                   ),
@@ -166,6 +168,7 @@ class _TabButtonState extends State<TabButton> {
       ),
       MenuItem(
         'Copy link',
+        icon: Icons.link,
         onSelect: () => copyLinks(['https://github.com/${repo.nameWithOwner}']),
       ),
       const MenuSeparator(),

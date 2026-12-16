@@ -40,6 +40,7 @@ class SubIssue {
     required this.url,
     required this.state,
     required this.repository,
+    this.assignees = const [],
   });
 
   factory SubIssue.fromJson(Json json) => SubIssue(
@@ -51,6 +52,9 @@ class SubIssue {
       id: json['repository']['id'] as String,
       nameWithOwner: json['repository']['nameWithOwner'] as String,
     ),
+    assignees: [
+      for (final a in _nodes(json['assignees'], Person.fromJson)) a.login,
+    ],
   );
 
   final String id;
@@ -63,15 +67,20 @@ class SubIssue {
   /// The repository it is in (a sub-issue can be in another one).
   final RepositoryName repository;
 
+  /// Who is assigned, by login.
+  final List<String> assignees;
+
   bool get closed => state == 'CLOSED';
 
-  SubIssue copyWith({String? title, String? state}) => SubIssue(
-    id: id,
-    title: title ?? this.title,
-    url: url,
-    state: state ?? this.state,
-    repository: repository,
-  );
+  SubIssue copyWith({String? title, String? state, List<String>? assignees}) =>
+      SubIssue(
+        id: id,
+        title: title ?? this.title,
+        url: url,
+        state: state ?? this.state,
+        repository: repository,
+        assignees: assignees ?? this.assignees,
+      );
 }
 
 /// `subs` as the Sub-issues section lists them: the open ones, then the
@@ -200,7 +209,7 @@ Future<Details> details(String token, String contentId) async {
       number body createdAt viewerCanUpdate
       author { $_person }
       assignees(first: 20) { nodes { id $_person } }
-      subIssues(first: 50) { nodes { id title url state repository { id nameWithOwner } } }
+      subIssues(first: 50) { nodes { id title url state repository { id nameWithOwner } assignees(first: 20) { nodes { id login } } } }
       comments(first: 100) { nodes { $_comment } }
     }
     ... on PullRequest {

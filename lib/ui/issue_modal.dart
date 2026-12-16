@@ -257,7 +257,11 @@ class _HeaderState extends State<_Header> {
             alignEnd: true,
             entries: () => [
               if (shown.url case final url?) ...[
-                MenuItem('Copy link', onSelect: () => copyLinks([url])),
+                MenuItem(
+                  'Copy link',
+                  icon: Icons.link,
+                  onSelect: () => copyLinks([url]),
+                ),
                 const MenuSeparator(),
               ],
               MenuItem(
@@ -1056,35 +1060,42 @@ class _AssigneesState extends State<_Assignees> {
           ],
         ),
       if (widget.canEdit)
-        Menu(
-          controller: _menu,
-          entries: _entries,
-          child: PressableBox(
-            mouseCursor: buttonCursor,
-            onPress: () {
-              issueView.loadAssignable();
-              _menu.open();
-            },
-            style: BoxStyler()
-                .borderRadius(.all(TwRadius.md()))
-                .onHovered(.color(GD.secondary())),
-            child: const Row(
-              spacing: 8,
-              children: [
-                SizedBox.square(
-                  dimension: 24,
-                  child: Center(
-                    child: GitIcon(
-                      Icons.personAdd,
-                      size: 16,
-                      color: GD.mutedForeground,
+        // The open menu follows the people as they are listed.
+        SignalBuilder(
+          builder: (context) {
+            issueView.assignable.value;
+            issueView.assignableFailed.value;
+            return Menu(
+              controller: _menu,
+              entries: _entries,
+              child: PressableBox(
+                mouseCursor: buttonCursor,
+                onPress: () {
+                  issueView.loadAssignable();
+                  _menu.open();
+                },
+                style: BoxStyler()
+                    .borderRadius(.all(TwRadius.md()))
+                    .onHovered(.color(GD.secondary())),
+                child: const Row(
+                  spacing: 8,
+                  children: [
+                    SizedBox.square(
+                      dimension: 24,
+                      child: Center(
+                        child: GitIcon(
+                          Icons.personAdd,
+                          size: 16,
+                          color: GD.mutedForeground,
+                        ),
+                      ),
                     ),
-                  ),
+                    _Muted('Add assignee'),
+                  ],
                 ),
-                _Muted('Add assignee'),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         ),
     ],
   );
@@ -1092,8 +1103,10 @@ class _AssigneesState extends State<_Assignees> {
   List<MenuEntry> _entries() {
     final assigned = {for (final p in widget.people) p.id};
     return switch (issueView.assignable.peek()) {
-      null => const [MenuTitle('Could not load people')],
-      [] => const [MenuTitle('Loading…')],
+      null when issueView.assignableFailed.peek() => const [
+        MenuTitle('Could not load people'),
+      ],
+      null => const [MenuTitle('Loading…')],
       final people => switch ([
         for (final p in people)
           if (!assigned.contains(p.id))

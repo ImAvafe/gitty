@@ -19,6 +19,7 @@ import '../theme/gitdash_theme.dart';
 import 'add_repository_modal.dart';
 import 'commit_modal.dart';
 import 'confirm_modal.dart';
+import 'name_modal.dart';
 import 'docs_sidebar.dart';
 import 'issue_modal.dart';
 import 'page.dart';
@@ -202,6 +203,8 @@ class _InterfaceState extends State<Interface> {
                     if (docs.pendingCommit.value != null)
                       const Positioned.fill(child: CommitModal()),
                     // Over the modal it was asked from.
+                    if (nameRequest.value != null)
+                      const Positioned.fill(child: NameModal()),
                     if (confirmation.value != null)
                       const Positioned.fill(child: ConfirmModal()),
                   ],

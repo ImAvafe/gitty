@@ -14,6 +14,7 @@ library;
 
 import 'dart:developer' as developer;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:signals/signals_flutter.dart';
 
 import '../github/api.dart' as api;
@@ -517,14 +518,56 @@ class Repositories {
     }
   }
 
+  /// The boards being fetched, and those to fetch again after.
+  final _fetching = <RepoId>{};
+  final _again = <RepoId>{};
+
+  /// Fetches what `nav` shows anew, what was fetched before showing until
+  /// it comes.
+  void refreshShown(Nav nav) {
+    final ids = switch (nav) {
+      InboxNav() => [RepoId.inbox],
+      AssignedNav() => [for (final r in list.peek()) r.id],
+      _ => [?nav.repository],
+    };
+    ids.forEach(refreshOne);
+  }
+
   /// Fetches a repository's board: its Status options and its issues.
   Future<void> refreshOne(RepoId id) async {
+    if (!_fetching.add(id)) {
+      _again.add(id);
+      return;
+    }
+    try {
+      do {
+        _again.remove(id);
+        await _fetchBoard(id);
+      } while (_again.contains(id));
+    } finally {
+      _fetching.remove(id);
+    }
+  }
+
+  List<Issue> _issuesOf(RepoId id) => [
+    for (final i in issues.list.peek())
+      if (i.repo == id) i,
+  ];
+
+  Future<void> _fetchBoard(RepoId id) async {
     final t = token;
     final projectId = _peek(id)?.projectId;
     if (t == null || projectId == null) return;
     loading.value = true;
+    final before = _issuesOf(id);
     try {
       final board = await api.projectBoard(t, projectId);
+      // Changed here meanwhile: what came may be from before the change.
+      if (board != null && !listEquals(before, _issuesOf(id))) {
+        loading.value = false;
+        _again.add(id);
+        return;
+      }
       batch(() {
         loading.value = false;
         if (board != null) {

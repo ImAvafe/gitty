@@ -34,6 +34,7 @@ import 'confirm_modal.dart';
 import 'drag.dart';
 import 'icon.dart';
 import 'menu.dart';
+import '../state/user.dart';
 import 'selection.dart';
 
 /// Figma's `type` variant.
@@ -44,8 +45,10 @@ class Group {
   const Group({
     required this.count,
     required this.allDone,
-    required this.urls,
     required this.setDone,
+    required this.urls,
+    this.allAssigned = false,
+    this.assign,
     required this.delete,
     this.moveTo = const [],
   });
@@ -55,11 +58,18 @@ class Group {
   /// All of them are Done: the menu reopens them, else completes them.
   final bool allDone;
 
+  /// Completes them (true), or reopens them.
+  final ValueChanged<bool> setDone;
+
+  /// All of them are assigned to the user: the menu unassigns them, else
+  /// assigns them.
+  final bool allAssigned;
+
+  /// Assigns them to the user, or unassigns; null where that isn't offered.
+  final ValueChanged<bool>? assign;
+
   /// Their web pages (those that have one).
   final List<String> urls;
-
-  /// Makes them all Done (true) or all Todo.
-  final void Function(bool done) setDone;
 
   /// Deletes them all.
   final VoidCallback delete;
@@ -85,6 +95,8 @@ class TaskModel {
     required this.group,
     required this.delete,
     this.moveTo,
+    this.assignedToMe = false,
+    this.assign,
   });
 
   final String title;
@@ -116,6 +128,11 @@ class TaskModel {
   /// The boards it moves to (an Inbox draft), asked for when its menu
   /// opens; null for others.
   final List<MoveTarget> Function()? moveTo;
+
+  /// Whether the user is assigned, and what assigns or unassigns them; null
+  /// where that isn't offered (issues GitHub is still making).
+  final bool assignedToMe;
+  final ValueChanged<bool>? assign;
 }
 
 /// A board's issue, as a card (dragged to another column) or a list row.
@@ -153,6 +170,10 @@ class IssueTask extends StatelessWidget {
       toggle: _inInbox ? () => issues.toggleDone(id) : null,
       moveTo: _inInbox && !issue.isPending ? () => _moveTargets([id]) : null,
       delete: () => issues.delete(id),
+      assignedToMe: issue.assignedToMe,
+      assign: issue.isPending
+          ? null
+          : (assigned) => issues.assignToMe([id], assigned),
       selected: () => selection.hasIssue(id),
       pick: () => selection.toggleIssue(id),
       extend: () => selection.extendIssues(id, _shownOrder(repo, type)),
@@ -163,12 +184,14 @@ class IssueTask extends StatelessWidget {
         return Group(
           count: picked.length,
           allDone: picked.every(done),
-          urls: [for (final i in picked) ?i.url],
           setDone: (target) => issues.together(() {
             for (final i in [for (final i in ids) ?issues.find(i)]) {
               if (done(i) != target) issues.toggleDone(i.id);
             }
           }),
+          allAssigned: picked.every((i) => i.assignedToMe),
+          assign: (assigned) => issues.assignToMe(ids, assigned),
+          urls: [for (final i in picked) ?i.url],
           delete: () {
             for (final i in ids) {
               issues.delete(i);
@@ -302,6 +325,8 @@ class SubIssueTask extends StatelessWidget {
       open: () => issueView.showSubIssue(sub),
       toggle: () => issueView.toggleSubIssue(id),
       delete: () => issueView.deleteSubIssue(id),
+      assignedToMe: sub.assignees.contains(userState.login),
+      assign: (assigned) => issueView.assignSubIssues([id], assigned),
       selected: () => selection.hasSub(id),
       pick: () => selection.toggleSub(id),
       // As the section lists them: open, then Done.
@@ -320,6 +345,10 @@ class SubIssueTask extends StatelessWidget {
               issueView.toggleSubIssue(s.id);
             }
           },
+          allAssigned: picked.every(
+            (s) => s.assignees.contains(userState.login),
+          ),
+          assign: (assigned) => issueView.assignSubIssues(ids, assigned),
           delete: () {
             for (final s in picked) {
               issueView.deleteSubIssue(s.id);
@@ -470,7 +499,7 @@ class _TaskRowState extends State<TaskRow> {
       onExit: (_) => _hover(false),
       child: GestureDetector(
         // A right click opens its menu too.
-        onSecondaryTapUp: (_) => _menu.open(),
+        onSecondaryTapUp: (press) => _menu.open(position: press.globalPosition),
         child: PressableBox(
           mouseCursor: buttonCursor,
           onPress: _press,
@@ -499,7 +528,8 @@ class _TaskRowState extends State<TaskRow> {
                   opacity: _hovered || _menuOpen ? 1 : 0,
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: _menu.open,
+                    onTapUp: (press) =>
+                        _menu.open(position: press.globalPosition),
                     child: const GitIcon(Icons.more),
                   ),
                 ),
@@ -511,70 +541,60 @@ class _TaskRowState extends State<TaskRow> {
     );
   }
 
+  /// One of several picked: the same menu, acting on them all, with Complete
+  /// or Reopen added.
   List<MenuEntry> _entries() {
-    // One of several picked: the menu acts on them all.
-    if (model.group() case final group?) return _groupMenu(group);
+    final group = model.group();
+    final url = model.url();
+    final urls = group?.urls ?? [?url];
+    final assign = group == null ? model.assign : group.assign;
+    final assigned = group?.allAssigned ?? model.assignedToMe;
     return [
-      MenuItem('Open', icon: Icons.open, onSelect: model.open),
-      // A new issue or draft has none until GitHub has made it.
-      if (model.url() case final url?) ...[
+      // A new issue or draft has no page until GitHub has made it.
+      if (urls.isNotEmpty)
+        MenuItem(
+          'Copy link',
+          icon: Icons.link,
+          onSelect: () => copyLinks(urls),
+        ),
+      if (group != null)
+        MenuItem(
+          group.allDone ? 'Reopen' : 'Complete',
+          icon: group.allDone ? Icons.reopen : Icons.complete,
+          onSelect: () => group.setDone(!group.allDone),
+        ),
+      if (urls.isNotEmpty)
         MenuItem(
           'Open on GitHub',
           icon: Icons.github,
-          onSelect: () => openUrl(url),
+          onSelect: () => urls.forEach(openUrl),
         ),
-        MenuItem('Copy link', onSelect: () => copyLinks([url])),
-      ],
-      ..._moveEntries(model.moveTo?.call() ?? const []),
+      if (assign != null)
+        MenuItem(
+          assigned ? 'Unassign me' : 'Assign to me',
+          icon: Icons.personAdd,
+          onSelect: () => assign(!assigned),
+        ),
+      ..._moveEntries(group?.moveTo ?? model.moveTo?.call() ?? const []),
       const MenuSeparator(),
       MenuItem(
         'Delete',
         icon: Icons.delete,
         destructive: true,
-        onSelect: () =>
-            confirm(title: 'Delete “${model.title}”?', onConfirm: model.delete),
+        onSelect: () => confirm(
+          title: group == null
+              ? 'Delete “${model.title}”?'
+              : 'Delete ${group.count} tasks?',
+          onConfirm: () {
+            if (group == null) return model.delete();
+            // They are gone: nothing stays picked.
+            selection.clear();
+            group.delete();
+          },
+        ),
       ),
     ];
   }
-
-  /// The menu of several picked Tasks: complete (or reopen) them, open
-  /// their pages, delete them.
-  List<MenuEntry> _groupMenu(Group group) => [
-    MenuItem(
-      group.allDone
-          ? 'Reopen ${group.count} tasks'
-          : 'Complete ${group.count} tasks',
-      onSelect: () => group.setDone(!group.allDone),
-    ),
-    if (group.urls.isNotEmpty)
-      MenuItem(
-        'Open ${group.urls.length} on GitHub',
-        icon: Icons.github,
-        onSelect: () => group.urls.forEach(openUrl),
-      ),
-    if (group.urls.isNotEmpty)
-      MenuItem(
-        group.urls.length == 1
-            ? 'Copy 1 link'
-            : 'Copy ${group.urls.length} links',
-        onSelect: () => copyLinks(group.urls),
-      ),
-    ..._moveEntries(group.moveTo),
-    const MenuSeparator(),
-    MenuItem(
-      'Delete ${group.count} tasks',
-      icon: Icons.delete,
-      destructive: true,
-      onSelect: () => confirm(
-        title: 'Delete ${group.count} tasks?',
-        onConfirm: () {
-          // They are gone: nothing stays picked.
-          selection.clear();
-          group.delete();
-        },
-      ),
-    ),
-  ];
 }
 
 /// "Move to" and the boards a task moves to, if there are any.

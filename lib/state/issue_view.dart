@@ -121,6 +121,18 @@ class IssueView {
   /// for (the Add assignee menu).
   final assignable = signal<List<Person>?>(null);
 
+  /// Whether listing them failed (opening the menu again tries again).
+  final assignableFailed = signal(false);
+
+  /// What they are being listed for.
+  Shown? _listing;
+
+  /// Each issue's details as last seen, by content id.
+  final _cache = <String, Details>{};
+
+  /// Drops them (signing out).
+  void forget() => _cache.clear();
+
   /// Opens the modal on the card `id` and loads its details.
   void show(IssueId id) {
     back.value = const [];
@@ -130,8 +142,12 @@ class IssueView {
   void _go(Shown shown) {
     batch(() {
       open.value = shown;
-      details.value = const Loading();
+      // What was fetched before shows until it is fetched again.
+      final cached = _cache[subject()?.contentId];
+      details.value = cached == null ? const Loading() : Ready(cached);
       assignable.value = null;
+      assignableFailed.value = false;
+      _listing = null;
     });
     _load();
   }
@@ -266,19 +282,28 @@ class IssueView {
       details.value = const Ready(Details(viewerCanUpdate: true));
       return;
     }
+    final before = details.peek();
     Loaded result;
     try {
       result = Ready(await details_api.details(t, issue.contentId));
     } on GitHubError catch (e) {
-      result = LoadFailed('Could not load this issue: $e');
+      final message = 'Could not load this issue: $e';
+      if (before is Ready) return repositories.fail(message);
+      result = LoadFailed(message);
     }
     // Another issue was opened meanwhile, or the modal closed.
-    if (_showing(shown)) details.value = result;
+    if (!_showing(shown)) return;
+    // Changed here meanwhile: what came may be from before the change.
+    if (!identical(details.peek(), before)) return _load();
+    details.value = result;
+    if (result case Ready(details: final d)) _cache[issue.contentId] = d;
   }
 
   void _update(Details Function(Details) f) {
     if (details.peek() case Ready(details: final d)) {
-      details.value = Ready(f(d));
+      final next = f(d);
+      details.value = Ready(next);
+      if (subject() case final issue?) _cache[issue.contentId] = next;
     }
   }
 
@@ -310,10 +335,11 @@ class IssueView {
 
   /// Loads who can be assigned, once per opening.
   Future<void> loadAssignable() async {
-    if (assignable.peek() != null) return;
     final issue = subject();
     final t = token;
-    if (issue == null || t == null) return;
+    final shown = open.peek();
+    if (issue == null || t == null || shown == null) return;
+    if (assignable.peek() != null || identical(_listing, shown)) return;
     // An Inbox draft has no repository to ask: the user is who it is for.
     if (issue.repository.id.isEmpty) {
       final me = userState.user.peek();
@@ -327,16 +353,16 @@ class IssueView {
       ];
       return;
     }
-    assignable.value = const [];
+    _listing = shown;
+    assignableFailed.value = false;
     try {
-      assignable.value = await details_api.assignableUsers(
-        t,
-        issue.repository.id,
-      );
+      final people = await details_api.assignableUsers(t, issue.repository.id);
+      if (identical(_listing, shown)) assignable.value = people;
     } on GitHubError catch (e) {
-      assignable.value = null;
+      if (identical(_listing, shown)) assignableFailed.value = true;
       repositories.fail('Could not list who can be assigned: $e');
     }
+    if (identical(_listing, shown)) _listing = null;
   }
 
   void addAssignee(Person person) {
@@ -451,6 +477,62 @@ class IssueView {
       'change the sub-issue',
       (t, _) => details_api.setClosed(t, id, closed),
     );
+  }
+
+  /// Assigns the user to the sub-issues `ids`, or unassigns them, here (and
+  /// on their cards, if they have them) and on GitHub.
+  Future<void> assignSubIssues(List<String> ids, bool assigned) async {
+    final t = token;
+    final me = userState.user.peek();
+    final loaded = details.peek();
+    final shown = open.peek();
+    if (t == null || me == null || shown == null || loaded is! Ready) return;
+    final subs = [
+      for (final s in loaded.details.subIssues)
+        if (ids.contains(s.id) && s.assignees.contains(me.login) != assigned) s,
+    ];
+    void mark(String id, bool assigned) {
+      _update(
+        (d) => d.copyWith(
+          subIssues: [
+            for (final s in d.subIssues)
+              s.id != id
+                  ? s
+                  : s.copyWith(
+                      assignees: [
+                        ...s.assignees.where((a) => a != me.login),
+                        if (assigned) me.login,
+                      ],
+                    ),
+          ],
+        ),
+      );
+      if (_cardOf(id) case final card?) {
+        issues.setAssignedToMe(card, assigned);
+      }
+    }
+
+    for (final sub in subs) {
+      mark(sub.id, assigned);
+      try {
+        await details_api.setAssignees(
+          t,
+          ItemKind.issue,
+          sub.id,
+          all: const [],
+          added: [if (assigned) me.id],
+          removed: [if (!assigned) me.id],
+        );
+      } on GitHubError catch (e) {
+        repositories.fail(
+          'Could not change who "${sub.title}" is assigned to: $e',
+        );
+        if (_showing(shown)) await _load();
+        if (_cardOf(sub.id) case final card?) {
+          issues.setAssignedToMe(card, !assigned);
+        }
+      }
+    }
   }
 
   /// Deletes the sub-issue `id` on GitHub (and its card, if it has one).

@@ -5,10 +5,12 @@
 /// and new issues are not.
 library;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:signals/signals_flutter.dart';
 
 import '../github/api.dart' as api;
 import '../github/api.dart' show ItemKind;
+import '../github/details.dart' as details_api;
 import '../github/graphql.dart';
 import 'repositories.dart';
 import 'user.dart';
@@ -82,6 +84,10 @@ class Issue {
   /// Its issue's, pull request's or draft's node id; empty while GitHub is
   /// making it.
   final String contentId;
+
+  /// What a fetch can change.
+  Object get _fields =>
+      (itemId, title, status, assignedToMe, url, kind, contentId);
 
   /// Whether GitHub has it yet (a new issue is being made).
   bool get isPending => itemId == null;
@@ -238,18 +244,22 @@ class Issues {
     list.value = [for (final i in list.peek()) i.id == id ? f(i) : i];
   }
 
-  /// Replaces a repository's issues with its board's items, as fetched.
-  /// The issues are new ones, so the history (of the old ones) is cleared.
+  /// Replaces a repository's issues with its board's items, as fetched. An
+  /// item fetched before keeps its id (it stays picked, or open). If
+  /// anything changed, the history is cleared.
   void setBoard(RepoId repo, List<api.Item> items) {
-    _done.clear();
-    _undone.clear();
     final login = userState.user.peek()?.login ?? '';
-    list.value = [
+    final old = [
+      for (final i in list.peek())
+        if (i.repo == repo && !i.isPending) i,
+    ];
+    final ids = {for (final i in old) i.itemId: i.id};
+    final next = [
       // Issues still being made stay.
       ...list.peek().where((i) => i.repo != repo || i.isPending),
       for (final item in items)
         Issue(
-          id: IssueId.next(),
+          id: ids[item.id] ?? IssueId.next(),
           repo: repo,
           title: item.title,
           status: item.status ?? noStatus,
@@ -260,6 +270,53 @@ class Issues {
           contentId: item.contentId,
         ),
     ];
+    final fetched = next.where((i) => i.repo == repo && !i.isPending);
+    if (listEquals(
+      [for (final i in old) i._fields],
+      [for (final i in fetched) i._fields],
+    )) {
+      return;
+    }
+    _done.clear();
+    _undone.clear();
+    list.value = next;
+  }
+
+  /// Assigns the user to `ids`, or unassigns them, here and on GitHub.
+  Future<void> assignToMe(List<IssueId> ids, bool assigned) async {
+    final t = token;
+    final me = userState.user.peek()?.id;
+    if (t == null || me == null) return;
+    for (final issue in [for (final id in ids) ?find(id)]) {
+      if (issue.isPending || issue.assignedToMe == assigned) continue;
+      setAssignedToMe(issue.id, assigned);
+      try {
+        // A draft takes everyone it should have, not the change.
+        final all = issue.kind == ItemKind.draftIssue
+            ? [
+                for (final a in (await details_api.details(
+                  t,
+                  issue.contentId,
+                )).assignees)
+                  if (a.id != me) a.id,
+                if (assigned) me,
+              ]
+            : const <String>[];
+        await details_api.setAssignees(
+          t,
+          issue.kind,
+          issue.contentId,
+          all: all,
+          added: [if (assigned) me],
+          removed: [if (!assigned) me],
+        );
+      } on GitHubError catch (e) {
+        setAssignedToMe(issue.id, !assigned);
+        repositories.fail(
+          'Could not change who "${issue.title}" is assigned to: $e',
+        );
+      }
+    }
   }
 
   /// Opens an issue titled `title` in `repo`, with `status` (a column's),

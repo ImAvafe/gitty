@@ -38,7 +38,9 @@ class MenuItem extends MenuEntry {
   });
 
   final String label;
-  final VoidCallback onSelect;
+
+  /// Null: the item is grayed out and can't be chosen.
+  final VoidCallback? onSelect;
   final Icons? icon;
 
   /// Shows a check mark at its end.
@@ -50,8 +52,9 @@ class MenuItem extends MenuEntry {
 
 const _width = 224.0;
 
-/// The menu of `entries` (made as it opens) under `child`, which anchors
-/// it: lined up with its left edge, or its right edge when `alignEnd` (a
+/// The menu of `entries` (made as it opens). Opened with a `position` (a
+/// press's global one), it opens there, kept inside the window. Else it is
+/// under `child`, which anchors it: lined up with its left edge, or its right edge when `alignEnd` (a
 /// button at a row's right end, so the menu doesn't run past it).
 class Menu extends StatelessWidget {
   const Menu({
@@ -79,21 +82,57 @@ class Menu extends StatelessWidget {
     onClose: () => onOpenChanged?.call(false),
     overlayBuilder: (context, info) {
       final anchor = info.anchorRect;
+      final panel = TapRegion(
+        groupId: info.tapRegionGroupId,
+        // RawMenuAnchor's own outside tap closes only submenus: a press
+        // beside the menu (its anchor is in its group) closes it here.
+        onTapOutside: (_) => controller.close(),
+        child: _Panel(controller: controller, entries: entries()),
+      );
+      // The app's one overlay fills the window, so the press's global
+      // position is the overlay's too.
+      if (info.position case final press?) {
+        return Positioned.fill(
+          child: CustomSingleChildLayout(
+            delegate: _AtPress(press),
+            child: panel,
+          ),
+        );
+      }
       return Positioned(
         top: anchor.bottom + 4,
         left: alignEnd ? null : anchor.left,
         right: alignEnd ? info.overlaySize.width - anchor.right : null,
-        child: TapRegion(
-          groupId: info.tapRegionGroupId,
-          // RawMenuAnchor's own outside tap closes only submenus: a press
-          // beside the menu (its anchor is in its group) closes it here.
-          onTapOutside: (_) => controller.close(),
-          child: _Panel(controller: controller, entries: entries()),
-        ),
+        child: panel,
       );
     },
     child: child,
   );
+}
+
+/// Puts the menu's top left corner at the press, or its right or bottom
+/// edge there where it wouldn't fit.
+class _AtPress extends SingleChildLayoutDelegate {
+  const _AtPress(this.press);
+
+  final Offset press;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen();
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    double place(double at, double length, double room) =>
+        at + length <= room ? at : (at - length).clamp(0, room);
+    return Offset(
+      place(press.dx, childSize.width, size.width),
+      place(press.dy, childSize.height, size.height),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_AtPress old) => old.press != press;
 }
 
 class _Panel extends StatefulWidget {
@@ -170,11 +209,13 @@ class _PanelState extends State<_Panel> {
 
   Widget _item(MenuItem item) {
     final tint = item.destructive ? GD.destructive : GD.mutedForeground;
-    return PressableBox(
-      mouseCursor: buttonCursor,
+    final onSelect = item.onSelect;
+    final row = PressableBox(
+      enabled: onSelect != null,
+      mouseCursor: onSelect == null ? SystemMouseCursors.basic : buttonCursor,
       onPress: () {
         controller.close();
-        item.onSelect();
+        onSelect?.call();
       },
       style: BoxStyler()
           .height(32)
@@ -204,5 +245,6 @@ class _PanelState extends State<_Panel> {
         ],
       ),
     );
+    return onSelect == null ? Opacity(opacity: 0.5, child: row) : row;
   }
 }
