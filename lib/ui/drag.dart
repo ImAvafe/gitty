@@ -14,6 +14,7 @@
 /// once when a drag starts: nothing under it moves meanwhile.
 library;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:signals/signals_flutter.dart';
 
@@ -453,4 +454,55 @@ class InboxDrag {
     selection.clear();
     issues.moveToBoard(group, row.$2);
   }
+}
+
+/// A [Draggable] that starts only once the pointer has gone as far as a
+/// press may wobble. Flutter's own starts a mouse drag after one point, so
+/// a click that moves a little becomes a drag and the press is lost.
+class SlopDraggable<T extends Object> extends Draggable<T> {
+  const SlopDraggable({
+    super.key,
+    required super.child,
+    required super.feedback,
+    super.data,
+    super.dragAnchorStrategy,
+    super.onDragStarted,
+    super.onDragUpdate,
+    super.onDragEnd,
+  });
+
+  @override
+  MultiDragGestureRecognizer createRecognizer(
+    GestureMultiDragStartCallback onStart,
+  ) =>
+      _SlopDragRecognizer(allowedButtonsFilter: allowedButtonsFilter)
+        ..onStart = onStart;
+}
+
+class _SlopDragRecognizer extends MultiDragGestureRecognizer {
+  _SlopDragRecognizer({super.allowedButtonsFilter}) : super(debugOwner: null);
+
+  @override
+  MultiDragPointerState createNewPointerState(PointerDownEvent event) =>
+      _SlopPointerState(event.position, event.kind, gestureSettings);
+
+  @override
+  String get debugDescription => 'slop multidrag';
+}
+
+class _SlopPointerState extends MultiDragPointerState {
+  _SlopPointerState(super.initialPosition, super.kind, super.gestureSettings);
+
+  /// A tap gives up past the same distance ([kTouchSlop]), so a press is
+  /// one or the other.
+  @override
+  void checkForResolutionAfterMove() {
+    if (pendingDelta!.distance > (gestureSettings?.touchSlop ?? kTouchSlop)) {
+      resolve(GestureDisposition.accepted);
+    }
+  }
+
+  @override
+  void accepted(GestureMultiDragStartCallback starter) =>
+      starter(initialPosition);
 }

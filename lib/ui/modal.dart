@@ -9,7 +9,7 @@ import 'package:mix/mix.dart';
 
 import '../theme/gitdash_theme.dart';
 
-class ModalFrame extends StatelessWidget {
+class ModalFrame extends StatefulWidget {
   const ModalFrame({
     super.key,
     required this.onClose,
@@ -39,42 +39,88 @@ class ModalFrame extends StatelessWidget {
   final bool border;
 
   @override
+  State<ModalFrame> createState() => _ModalFrameState();
+}
+
+class _ModalFrameState extends State<ModalFrame> {
+  final _scope = FocusScopeNode(debugLabel: 'Modal');
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_keepFocus);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_keepFocus);
+    _scope.dispose();
+    super.dispose();
+  }
+
+  /// When the focused control goes away (a chip's clear button, say),
+  /// focus falls to the window's root, where Escape would pass the modal
+  /// by: it comes back to the modal. Focus in a menu over it stays there.
+  void _keepFocus() {
+    final focus = FocusManager.instance.primaryFocus;
+    if (!mounted || _scope.hasFocus) return;
+    if (focus == null || focus == FocusManager.instance.rootScope) {
+      _scope.requestFocus();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     var panel = BoxStyler()
-        .width(width)
+        .width(widget.width)
         .borderRadius(.all(TwRadius.xl()))
         .clipBehavior(Clip.antiAlias)
         .color(GD.popover())
         .decoration(shadowLg);
-    if (border) panel = panel.border(.all(.color(GD.border())));
-    return CallbackShortcuts(
-      bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
-      child: FocusScope(
-        autofocus: true,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onClose,
-                child: backdrop
-                    ? Box(style: BoxStyler().color(GD.backdrop()))
-                    : null,
-              ),
-            ),
-            Positioned.fill(
-              top: top,
-              bottom: bottom,
-              child: Align(
-                alignment: Alignment.topCenter,
-                // Keeps presses inside from reaching the backdrop.
+    if (widget.border) panel = panel.border(.all(.color(GD.border())));
+    // Selectable text (a SelectionArea) takes Escape itself and hands it
+    // up as a DismissIntent, so that closes the modal too.
+    return Actions(
+      actions: {
+        DismissIntent: CallbackAction<DismissIntent>(
+          onInvoke: (_) {
+            widget.onClose();
+            return null;
+          },
+        ),
+      },
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): widget.onClose,
+        },
+        child: FocusScope(
+          node: _scope,
+          autofocus: true,
+          child: Stack(
+            children: [
+              Positioned.fill(
                 child: GestureDetector(
-                  onTap: () {},
-                  child: Box(style: panel, child: child),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onClose,
+                  child: widget.backdrop
+                      ? Box(style: BoxStyler().color(GD.backdrop()))
+                      : null,
                 ),
               ),
-            ),
-          ],
+              Positioned.fill(
+                top: widget.top,
+                bottom: widget.bottom,
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  // Keeps presses inside from reaching the backdrop.
+                  child: GestureDetector(
+                    onTap: () {},
+                    child: Box(style: panel, child: widget.child),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -73,6 +73,12 @@ class _GitDashAppState extends State<GitDashApp> {
     title: 'GitDash',
     color: const Color(0xFF16A34A),
     debugShowCheckedModeBanner: false,
+    // Selectable text hands Escape up as a DismissIntent; with nothing over
+    // it to close (no modal), it does nothing rather than throw.
+    actions: {
+      ...WidgetsApp.defaultActions,
+      DismissIntent: DoNothingAction(consumesKey: false),
+    },
     localizationsDelegates: const [
       DefaultMaterialLocalizations.delegate,
       DefaultWidgetsLocalizations.delegate,

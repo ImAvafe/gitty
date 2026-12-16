@@ -360,7 +360,7 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     if (link == null) return _row(context);
     return LayoutBuilder(
-      builder: (context, constraints) => Draggable<String>(
+      builder: (context, constraints) => SlopDraggable<String>(
         data: label,
         dragAnchorStrategy: childDragAnchorStrategy,
         onDragStarted: () => linkDrag.start([?link!()]),
