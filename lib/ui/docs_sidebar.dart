@@ -1,8 +1,9 @@
 /// The docs sidebar, at the window's right on a repository's page: the
-/// Markdown files on its default branch, in their folders (folders without
-/// any left out). Pressing a folder opens or closes it; pressing a file
-/// opens it in place of the board. A right click makes a folder or a doc
-/// there, or deletes what was pressed.
+/// Markdown files on its default branch, in their folders (every folder,
+/// those without any too, though those start closed), with the other files
+/// grayed out below. Pressing a folder opens or
+/// closes it; pressing a doc opens it in place of the board,
+/// another file on GitHub. A right click makes a folder or a doc there, or deletes what was pressed.
 library;
 
 import 'package:flutter/widgets.dart';
@@ -10,6 +11,7 @@ import 'package:mix/mix.dart';
 import 'package:signals/signals_flutter.dart';
 
 import '../github/docs.dart' show isMarkdown;
+import '../github/native.dart' show openUrl;
 import '../state/docs.dart';
 import '../state/repositories.dart';
 import '../theme/gitdash_theme.dart';
@@ -18,7 +20,7 @@ import 'icon.dart';
 import 'menu.dart';
 import 'name_modal.dart';
 
-/// The docs sidebar's width.
+/// The docs sidebar's width, until its edge is dragged.
 const docsSidebarWidth = 256.0;
 
 class DocsSidebar extends StatefulWidget {
@@ -31,8 +33,9 @@ class DocsSidebar extends StatefulWidget {
 }
 
 class _DocsSidebarState extends State<DocsSidebar> {
-  /// The folders closed, by path: the rest are open.
-  final _collapsed = <String>{};
+  /// The folders opened or closed here, by path: the rest are open if they
+  /// hold docs.
+  final _expanded = <String, bool>{};
 
   final _menu = MenuController();
 
@@ -99,9 +102,14 @@ class _DocsSidebarState extends State<DocsSidebar> {
             p,
       ];
       if (parts.isEmpty) return;
-      // Its folder opens to show it.
-      setState(() => _collapsed.remove(parent));
-      make([if (parent.isNotEmpty) parent, ...parts].join('/'));
+      final path = [if (parent.isNotEmpty) parent, ...parts];
+      // The folders it is in open to show it.
+      setState(() {
+        for (var i = 1; i < path.length; i++) {
+          _expanded[path.take(i).join('/')] = true;
+        }
+      });
+      make(path.join('/'));
     },
   );
 
@@ -112,9 +120,10 @@ class _DocsSidebarState extends State<DocsSidebar> {
     Future.microtask(() => docs.load(widget.repo));
   }
 
-  void _toggle(String folder) => setState(() {
-    if (!_collapsed.remove(folder)) _collapsed.add(folder);
-  });
+  bool _isOpen(_Folder folder) => _expanded[folder.path] ?? folder.hasDocs;
+
+  void _toggle(_Folder folder) =>
+      setState(() => _expanded[folder.path] = !_isOpen(folder));
 
   @override
   Widget build(BuildContext context) => Box(
@@ -180,28 +189,18 @@ class _DocsSidebarState extends State<DocsSidebar> {
       onTap: () => docs.load(widget.repo),
       child: _Note("Couldn't load the docs: $message\nPress to try again."),
     ),
-    DocsLoaded(:final tree) when tree.paths.isEmpty && made.isEmpty =>
+    DocsLoaded(:final tree)
+        when tree.paths.isEmpty && tree.others.isEmpty && made.isEmpty =>
       const _Note('No Markdown files on this branch.'),
     DocsLoaded(:final tree) => SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: _rows(_Folder.of(tree.paths, made), 0, open),
+        children: _rows(_Folder.of(tree.paths, tree.others, made), 0, open),
       ),
     ),
   };
 
   List<Widget> _rows(_Folder folder, int depth, Doc? open) => [
-    for (final sub in folder.folders) ...[
-      _Row(
-        key: ValueKey(('folder', sub.path)),
-        depth: depth,
-        icon: _collapsed.contains(sub.path) ? Icons.folder : Icons.folderOpen,
-        label: sub.name,
-        onPress: () => _toggle(sub.path),
-        onMenu: (press) => _openMenu(press, sub.path, true),
-      ),
-      if (!_collapsed.contains(sub.path)) ..._rows(sub, depth + 1, open),
-    ],
     for (final path in folder.files)
       _Row(
         key: ValueKey(('file', path)),
@@ -212,15 +211,62 @@ class _DocsSidebarState extends State<DocsSidebar> {
         onPress: () => docs.open(Doc(repo: widget.repo, path: path)),
         onMenu: (press) => _openMenu(press, path),
       ),
+    for (final sub in folder.folders) ...[
+      _Row(
+        key: ValueKey(('folder', sub.path)),
+        depth: depth,
+        icon: _isOpen(sub) ? Icons.folderOpen : Icons.folder,
+        label: sub.name,
+        muted: !sub.hasDocs,
+        count: sub.hasDocs ? sub.docCount : null,
+        onPress: () => _toggle(sub),
+        onMenu: (press) => _openMenu(press, sub.path, true),
+      ),
+      if (_isOpen(sub)) ..._rows(sub, depth + 1, open),
+    ],
+    for (final path in folder.others)
+      _Row(
+        key: ValueKey(('file', path)),
+        depth: depth,
+        icon: Icons.document,
+        label: path.split('/').last,
+        muted: true,
+        onPress: () => _openOnGitHub(path),
+        onMenu: (press) => _openMenu(press, path),
+      ),
   ];
+
+  /// The page of a file that isn't a doc.
+  void _openOnGitHub(String path) {
+    final repository = repositories.find(widget.repo);
+    final load = docs.trees.peek()[widget.repo];
+    if (repository == null || load is! DocsLoaded) return;
+    final url = Uri(
+      scheme: 'https',
+      host: 'github.com',
+      pathSegments: [
+        ...repository.nameWithOwner.split('/'),
+        'blob',
+        ...load.tree.branch.split('/'),
+        ...path.split('/'),
+      ],
+    );
+    openUrl('$url');
+  }
 }
 
-/// A folder of the tree: its folders, then its files, each by name.
+/// A folder of the tree: its docs, then its folders, those with docs first,
+/// then its other files, each by name.
 class _Folder {
   _Folder(this.path);
 
-  /// Built from the files' `paths`.
-  factory _Folder.of(List<String> paths, Set<String> empty) {
+  /// Built from the docs' `paths`, the other files' and the folders made
+  /// with neither.
+  factory _Folder.of(
+    List<String> paths,
+    List<String> others,
+    Set<String> empty,
+  ) {
     final root = _Folder('');
     _Folder at(Iterable<String> parts) {
       var folder = root;
@@ -233,9 +279,16 @@ class _Folder {
       return folder;
     }
 
+    _Folder of(String file) {
+      final parts = file.split('/');
+      return at(parts.take(parts.length - 1));
+    }
+
     for (final path in paths) {
-      final parts = path.split('/');
-      at(parts.take(parts.length - 1)).files.add(path);
+      of(path).files.add(path);
+    }
+    for (final path in others) {
+      of(path).others.add(path);
     }
     for (final path in empty) {
       at(path.split('/'));
@@ -247,15 +300,26 @@ class _Folder {
   final _folders = <String, _Folder>{};
   final files = <String>[];
 
+  /// The files that aren't docs.
+  final others = <String>[];
+
   String get name => path.split('/').last;
 
-  List<_Folder> get folders =>
-      _folders.values.toList()
-        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  /// The docs in it, and in the folders under it.
+  int get docCount =>
+      _folders.values.fold(files.length, (sum, f) => sum + f.docCount);
+
+  bool get hasDocs => docCount > 0;
+
+  List<_Folder> get folders => _folders.values.toList()
+    ..sort((a, b) {
+      if (a.hasDocs != b.hasDocs) return a.hasDocs ? -1 : 1;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
 }
 
 /// A row of the tree, indented by its depth; gray while its doc is open,
-/// gray on hover.
+/// gray on hover. A muted one has its icon and label grayed out.
 class _Row extends StatelessWidget {
   const _Row({
     super.key,
@@ -265,6 +329,8 @@ class _Row extends StatelessWidget {
     required this.onPress,
     required this.onMenu,
     this.selected = false,
+    this.muted = false,
+    this.count,
   });
 
   final int depth;
@@ -273,7 +339,10 @@ class _Row extends StatelessWidget {
   final VoidCallback onPress;
   final GestureTapUpCallback onMenu;
   final bool selected;
+  final bool muted;
 
+  /// A number at the row's right.
+  final int? count;
   @override
   Widget build(BuildContext context) => GestureDetector(
     onSecondaryTapUp: onMenu,
@@ -291,8 +360,16 @@ class _Row extends StatelessWidget {
       child: Row(
         spacing: 8,
         children: [
-          GitIcon(icon, size: 20),
-          Expanded(child: Label(label, maxLines: 1)),
+          GitIcon(icon, size: 20, color: muted ? GD.mutedForeground : null),
+          Expanded(
+            child: Label(
+              label,
+              maxLines: 1,
+              color: muted ? GD.mutedForeground : GD.foreground,
+            ),
+          ),
+          if (count case final count?)
+            Label('$count', size: TwText.sm, color: GD.mutedForeground),
         ],
       ),
     ),

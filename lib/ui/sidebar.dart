@@ -97,6 +97,7 @@ class _Menus extends SignalWidget {
           const Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              TabButton(NewTaskNav(), Icons.add),
               TabButton(SearchNav(), Icons.search),
               TabButton(InboxNav(), Icons.inbox),
               TabButton(AssignedNav(), Icons.person),

@@ -58,6 +58,16 @@ class _SearchModalState extends State<SearchModal> {
                     first: (start += results.length) - results.length,
                     highlighted: highlighted,
                   ),
+                if (search.searching.value)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    child: Label(
+                      'Searching GitHub…',
+                      size: TwText.sm,
+                      weight: medium,
+                      color: GD.mutedForeground,
+                    ),
+                  ),
               ],
             );
           },

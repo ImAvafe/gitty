@@ -36,13 +36,10 @@ enum Icons {
     20: FluentIcons.book_star_20_regular,
     24: FluentIcons.book_star_24_regular,
   }),
-  trendSparkle(
-    {
-      20: FluentIcons.arrow_trending_sparkle_20_regular,
-      24: FluentIcons.arrow_trending_sparkle_24_regular,
-    },
-    color: Color(0xFF34D399),
-  ),
+  trendSparkle({
+    20: FluentIcons.arrow_trending_sparkle_20_regular,
+    24: FluentIcons.arrow_trending_sparkle_24_regular,
+  }, color: Color(0xFF34D399)),
   bell({
     16: FluentIcons.alert_16_regular,
     20: FluentIcons.alert_20_regular,
@@ -58,14 +55,11 @@ enum Icons {
     20: FluentIcons.more_horizontal_20_regular,
     24: FluentIcons.more_horizontal_24_regular,
   }),
-  add(
-    {
-      16: FluentIcons.add_16_regular,
-      20: FluentIcons.add_20_regular,
-      24: FluentIcons.add_24_regular,
-    },
-    color: Color(0xFF10B981),
-  ),
+  add({
+    16: FluentIcons.add_16_regular,
+    20: FluentIcons.add_20_regular,
+    24: FluentIcons.add_24_regular,
+  }, color: Color(0xFF10B981)),
   dot({
     16: FluentIcons.circle_16_regular,
     20: FluentIcons.circle_20_regular,
@@ -92,14 +86,11 @@ enum Icons {
     20: FluentIcons.star_off_20_regular,
     24: FluentIcons.star_off_24_regular,
   }),
-  checkmark(
-    {
-      16: FluentIcons.checkmark_16_regular,
-      20: FluentIcons.checkmark_20_regular,
-      24: FluentIcons.checkmark_24_regular,
-    },
-    color: Color(0xFF10B981),
-  ),
+  checkmark({
+    16: FluentIcons.checkmark_16_regular,
+    20: FluentIcons.checkmark_20_regular,
+    24: FluentIcons.checkmark_24_regular,
+  }, color: Color(0xFF10B981)),
   lock({
     16: FluentIcons.lock_closed_16_regular,
     20: FluentIcons.lock_closed_20_regular,
@@ -150,6 +141,11 @@ enum Icons {
     16: FluentIcons.panel_right_16_regular,
     20: FluentIcons.panel_right_20_regular,
     24: FluentIcons.panel_right_24_regular,
+  }),
+  arrowUp({
+    16: FluentIcons.arrow_up_16_regular,
+    20: FluentIcons.arrow_up_20_regular,
+    24: FluentIcons.arrow_up_24_regular,
   }),
   eye({
     16: FluentIcons.eye_16_regular,

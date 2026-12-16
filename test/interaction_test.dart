@@ -3,6 +3,7 @@
 // Return and Shift-Return submitting, the sidebar's edge.
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:code_forge/code_forge.dart';
@@ -16,11 +17,15 @@ import 'package:gitdash/github/api.dart';
 import 'package:gitdash/github/details.dart';
 import 'package:gitdash/github/docs.dart';
 import 'package:gitdash/state/docs.dart';
+import 'package:gitdash/ui/docs_sidebar.dart';
+import 'package:gitdash/ui/confirm_modal.dart';
 import 'package:gitdash/ui/markdown.dart';
 import 'package:gitdash/state/issue_view.dart';
 import 'package:gitdash/state/issues.dart';
 import 'package:gitdash/state/navigation.dart';
 import 'package:gitdash/state/repositories.dart';
+import 'package:gitdash/state/search.dart';
+import 'package:gitdash/ui/task_modal.dart';
 import 'package:gitdash/state/store.dart' as store;
 import 'package:gitdash/state/user.dart';
 import 'package:gitdash/ui/icon.dart';
@@ -209,6 +214,7 @@ void main() {
   setUp(() {
     clipboard = null;
     issueView.open.value = null;
+    taskRequest.value = null;
   });
 
   Future<void> openIssue(WidgetTester tester) async {
@@ -255,6 +261,140 @@ void main() {
     await tester.tapAt(const Offset(200, 900));
     await tester.pump();
     expect(closeButton, findsNothing);
+  });
+
+  testWidgets('New and Add issue open the task modal', (tester) async {
+    _seed();
+    await _pump(tester);
+    await tester.tap(find.text('New'));
+    await tester.pump();
+    final title = find.byKey(const ValueKey('task-title'));
+    expect(title, findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('task-close')));
+    await tester.pump();
+    expect(title, findsNothing);
+
+    await tester.tap(find.text('Add issue').first);
+    await tester.pump();
+    expect(taskRequest.value?.status, 'Todo');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(title, findsNothing);
+  });
+
+  testWidgets('Command-N opens a new task', (tester) async {
+    _seed();
+    await _pump(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('task-title')), findsOneWidget);
+    expect(taskRequest.value?.repo, RepoId.of('ImAvafe/gitdash'));
+  });
+
+  testWidgets('Tab goes through the task modal', (tester) async {
+    _seed();
+    await _pump(tester);
+    newTask();
+    await tester.pump();
+    await tester.enterText(find.byKey(const ValueKey('task-title')), 'Tabbed');
+    await tester.pump();
+
+    /// Which of the modal's keyed parts holds the focus.
+    String? focused() {
+      final context = FocusManager.instance.primaryFocus?.context;
+      String? name;
+      context?.visitAncestorElements((e) {
+        if (e.widget.key case ValueKey<String>(:final value)) name = value;
+        return name == null;
+      });
+      return name;
+    }
+
+    final order = <String?>[focused()];
+    for (var i = 0; i < 6; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      order.add(focused());
+    }
+    expect(order, [
+      'task-title',
+      'task-body',
+      'task-repository',
+      'task-status',
+      'task-assignees',
+      'task-close',
+      'task-add',
+    ]);
+
+    // Back to the status chip: Return opens its menu, Escape closes it and
+    // the chip keeps the focus.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    for (var i = 0; i < 3; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    expect(focused(), 'task-status');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('In Progress'), findsNWidgets(2));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(focused(), 'task-status');
+    expect(taskRequest.value, isNotNull);
+  });
+
+  testWidgets('Escape closes the open doc', (tester) async {
+    _seed();
+    await _pump(tester);
+    final repo = RepoId.of('ImAvafe/gitdash');
+    docs.opened.value = OpenDoc(Doc(repo: repo, path: 'README.md'));
+    await tester.pump();
+    newTask();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(docs.opened.value, isNotNull);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(docs.opened.value, isNull);
+  });
+
+  testWidgets('search lists the tasks GitHub finds', (tester) async {
+    _seed();
+    await _pump(tester);
+    final fetch = search.fetch;
+    addTearDown(() => search.fetch = fetch);
+    final asked = <String>[];
+    search.fetch = (text) async {
+      asked.add(text);
+      return {
+        RepoId.inbox: const [
+          Item(
+            id: 'I10',
+            kind: ItemKind.draftIssue,
+            contentId: 'D10',
+            title: 'Try a menu bar timer',
+            status: 'Todo',
+            assignees: [],
+            repository: null,
+            url: null,
+          ),
+        ],
+      };
+    };
+    search.show();
+    search.setQuery('tim');
+    await tester.pump();
+    expect(find.text('Searching GitHub…'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(asked, ['tim']);
+    expect(find.text('Try a menu bar timer'), findsOneWidget);
+    search.close();
+    search.setQuery('');
   });
 
   testWidgets('deleting a task asks first', (tester) async {
@@ -493,9 +633,10 @@ void main() {
     await _pump(tester);
     await tester.tap(find.text('Add issue').first);
     await tester.pump();
-    await tester.enterText(find.byType(EditableText), 'word ' * 60);
+    final title = find.byKey(const ValueKey('task-title'));
+    await tester.enterText(title, 'word ' * 60);
     await tester.pump();
-    expect(tester.getSize(find.byType(EditableText)).height, greaterThan(48));
+    expect(tester.getSize(title).height, greaterThan(48));
   });
 
   testWidgets('nothing scrolls past its ends (no rubber band)', (tester) async {
@@ -570,6 +711,129 @@ void main() {
     await tester.pump();
     expect(find.text('newcomer'), findsOneWidget);
     issueView.open.value = null;
+    await tester.pump();
+  });
+
+  test('loading docs finishes, so creating and deleting go on', () async {
+    final repo = RepoId.of('ImAvafe/gitdash');
+    await docs.load(repo).timeout(const Duration(seconds: 1));
+    // Again, once the first is done with.
+    await docs.load(repo).timeout(const Duration(seconds: 1));
+  });
+
+  testWidgets('a new doc shows before GitHub answers, and goes if refused', (
+    tester,
+  ) async {
+    _seed();
+    final repo = RepoId.of('ImAvafe/gitdash');
+    navigation.selected.value = RepositoryNav(repo);
+    docs.trees.value = {
+      repo: const DocsLoaded(DocsTree(branch: 'main', paths: ['a.md'])),
+    };
+    final commit = docs.commitNew;
+    addTearDown(() => docs.commitNew = commit);
+    final answers = <Completer<String>>[];
+    docs.commitNew = (_, _, _) {
+      answers.add(Completer<String>());
+      return answers.last.future;
+    };
+    await _pump(tester);
+
+    docs.create(repo, 'new.md');
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('new.md'), findsWidgets);
+    expect(docs.opened.value?.source, isNotNull);
+    answers.last.complete('abc');
+    await tester.pump();
+    await tester.pump();
+    expect(docs.opened.value?.headOid, 'abc');
+
+    docs.create(repo, 'refused.md');
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('refused.md'), findsWidgets);
+    answers.last.completeError('no');
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('refused.md'), findsNothing);
+    expect(docs.opened.value, isNull);
+    repositories.error.value = null;
+  });
+
+  testWidgets('the docs sidebar resizes by its edge', (tester) async {
+    _seed();
+    navigation.selected.value = RepositoryNav(RepoId.of('ImAvafe/gitdash'));
+    await _pump(tester);
+    double width() => tester.getSize(find.byType(DocsSidebar)).width;
+    final handle = find.byKey(const ValueKey('docs-resize'));
+    expect(width(), 256);
+    await tester.drag(handle, const Offset(-60, 0));
+    await tester.pump();
+    expect(width(), 316);
+    await tester.drag(handle, const Offset(-500, 0));
+    await tester.pump();
+    expect(width(), 400);
+    await tester.drag(handle, const Offset(500, 0));
+    await tester.pump();
+    expect(width(), 200);
+  });
+
+  testWidgets('folders without docs show too', (tester) async {
+    _seed();
+    final repo = RepoId.of('ImAvafe/gitdash');
+    navigation.selected.value = RepositoryNav(repo);
+    docs.trees.value = {
+      repo: const DocsLoaded(
+        DocsTree(
+          branch: 'main',
+          paths: ['README.md', 'docs/guide.md'],
+          others: ['LICENSE', 'lib/ui/menu.dart'],
+        ),
+      ),
+    };
+    await _pump(tester);
+    // Docs, then folders with docs, then those without.
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(top('README.md'), lessThan(top('docs')));
+    expect(top('docs'), lessThan(top('lib')));
+    // A folder counts the docs under it; one without any shows no count.
+    expect(find.text('1'), findsWidgets);
+    expect(find.text('0'), findsNothing);
+    // Only those with docs start open.
+    expect(find.text('guide.md'), findsOneWidget);
+    expect(find.text('lib'), findsOneWidget);
+    expect(find.text('ui'), findsNothing);
+    await tester.tap(find.text('lib'));
+    await tester.pump();
+    expect(find.text('ui'), findsOneWidget);
+    await tester.tap(find.text('ui'));
+    await tester.pump();
+
+    // Other files show, and open on GitHub.
+    final opened = <Object?>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const channel = MethodChannel('gitdash/native');
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      opened.add(call.arguments);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.tap(find.text('menu.dart'));
+    await tester.pump();
+    expect(opened, [
+      'https://github.com/ImAvafe/gitdash/blob/main/lib/ui/menu.dart',
+    ]);
+    expect(docs.opened.value, isNull);
+
+    // Deleting one names only itself.
+    await tester.tap(find.text('LICENSE'), buttons: kSecondaryButton);
+    await tester.pump();
+    await tester.tap(find.text('Delete'));
+    // It loads the tree anew first.
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Deletes LICENSE from main'), findsOneWidget);
+    confirmation.value = null;
     await tester.pump();
   });
 

@@ -17,12 +17,24 @@ sealed class Nav {
 
   /// Its title: the page's, and the sidebar row's label.
   String get title => switch (this) {
+    NewTaskNav() => 'New',
     SearchNav() => 'Search',
     InboxNav() => 'Inbox',
     AssignedNav() => 'Assigned',
     FavoriteNav(:final repo) ||
     RepositoryNav(:final repo) => repositories.name(repo),
   };
+}
+
+/// The sidebar's New: it opens the task modal, not a page.
+class NewTaskNav extends Nav {
+  const NewTaskNav();
+
+  @override
+  bool operator ==(Object other) => other is NewTaskNav;
+
+  @override
+  int get hashCode => 6;
 }
 
 class SearchNav extends Nav {

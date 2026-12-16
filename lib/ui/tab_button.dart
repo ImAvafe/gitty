@@ -18,6 +18,7 @@ import 'common.dart';
 import 'confirm_modal.dart';
 import 'icon.dart';
 import 'menu.dart';
+import 'task_modal.dart';
 import 'task.dart' show copyLinks;
 
 class TabButton extends SignalStatefulWidget {
@@ -95,7 +96,8 @@ class _TabButtonState extends State<TabButton> {
           child: PressableBox(
             mouseCursor: buttonCursor,
             onPress: () => switch (target) {
-              // Search opens the search modal; it is not a page.
+              // New and Search open modals; they are not pages.
+              NewTaskNav() => newTask(),
               SearchNav() => search.show(),
               _ => navigation.selected.value = target,
             },

@@ -24,6 +24,7 @@ import 'package:gitdash/state/navigation.dart';
 import 'package:gitdash/state/preferences.dart';
 import 'package:gitdash/state/repositories.dart';
 import 'package:gitdash/state/search.dart';
+import 'package:gitdash/ui/task_modal.dart';
 import 'package:gitdash/state/user.dart';
 import 'package:gitdash/ui/confirm_modal.dart';
 
@@ -231,6 +232,10 @@ void main() {
     await _shot(tester, '5-issue');
     issueView.open.value = null;
 
+    newTask(repo: RepoId.of('ImAvafe/gitdash'), status: 'Todo');
+    await tester.pump();
+    await _shot(tester, '5b-new-task');
+    taskRequest.value = null;
     search.show();
     search.setQuery('g');
     await tester.pump();

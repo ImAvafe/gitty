@@ -6,6 +6,8 @@
 /// then commits the doc to the branch.
 library;
 
+import 'dart:async';
+
 import 'package:code_forge/code_forge.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:signals/signals_flutter.dart';
@@ -143,6 +145,36 @@ class Docs {
   /// The trees being fetched.
   final _loading = <RepoId, Future<void>>{};
 
+  /// The docs made here whose commit is still on its way: each completes
+  /// when GitHub has answered.
+  final _creating = <Doc, Future<void>>{};
+
+  /// Commits an empty doc at `path` on `branch`: the new commit's oid.
+  /// Replaced in tests.
+  Future<String> Function(Repository repository, String branch, String path)
+  commitNew = _commitNew;
+
+  static Future<String> _commitNew(
+    Repository repository,
+    String branch,
+    String path,
+  ) async {
+    final t = token;
+    if (t == null) throw StateError('Signed out');
+    return api.commitFiles(
+      t,
+      nameWithOwner: repository.nameWithOwner,
+      branch: branch,
+      expectedHeadOid: await api.branchHead(
+        t,
+        repository.nameWithOwner,
+        branch,
+      ),
+      additions: {path: ''},
+      message: 'Create $path',
+    );
+  }
+
   /// Each doc's text as last read or committed.
   final _files = <Doc, ({String branch, String text, String headOid})>{};
 
@@ -156,7 +188,10 @@ class Docs {
   /// Fetches `repo`'s docs (anew, those fetched before showing until they
   /// come).
   Future<void> load(RepoId repo) =>
-      _loading[repo] ??= _load(repo).whenComplete(() => _loading.remove(repo));
+      _loading[repo] ??= _load(repo).whenComplete(() {
+        // Not returned: it is this very future, which would wait on itself.
+        _loading.remove(repo);
+      });
 
   Future<void> _load(RepoId repo) async {
     final repository = repositories.find(repo);
@@ -165,7 +200,13 @@ class Docs {
     final had = trees.peek()[repo] is DocsLoaded;
     if (!had) _setTree(repo, const DocsLoading());
     try {
-      final tree = await api.docsTree(t, repository.nameWithOwner);
+      var tree = await api.docsTree(t, repository.nameWithOwner);
+      // Those on their way to GitHub stay listed.
+      for (final doc in _creating.keys) {
+        if (doc.repo == repo && !tree.paths.contains(doc.path)) {
+          tree = _with(tree, doc.path);
+        }
+      }
       _setTree(repo, DocsLoaded(tree));
     } catch (error) {
       if (had) {
@@ -186,61 +227,78 @@ class Docs {
   void _setFolders(RepoId repo, Set<String> folders) =>
       newFolders.value = {...newFolders.peek(), repo: folders};
 
-  /// Commits an empty doc at `path` and opens it to edit.
+  /// Lists an empty doc at `path` and opens it at once, then commits it;
+  /// one GitHub refuses is taken back.
   Future<void> create(RepoId repo, String path) async {
     final repository = repositories.find(repo);
-    final t = token;
-    if (repository == null || t == null) return;
+    if (repository == null) return;
+    if (trees.peek()[repo] is! DocsLoaded) await load(repo);
+    final tree = switch (trees.peek()[repo]) {
+      DocsLoaded(:final tree) => tree,
+      _ => null,
+    };
+    if (tree == null) {
+      repositories.fail("Could not create $path: couldn't load the docs");
+      return;
+    }
+    if (tree.paths.contains(path) || tree.others.contains(path)) {
+      repositories.fail('Could not create $path: it already exists');
+      return;
+    }
+    final doc = Doc(repo: repo, path: path);
+    // One commit at a time: each follows the branch's last.
+    final earlier = [..._creating.values];
+    final done = Completer<void>();
+    _creating[doc] = done.future;
+    _setTree(repo, DocsLoaded(_with(tree, path)));
+    _files[doc] = (branch: tree.branch, text: '', headOid: '');
+    open(doc);
     try {
-      await load(repo);
-      final tree = switch (trees.peek()[repo]) {
-        DocsLoaded(:final tree) => tree,
-        _ => throw StateError("Couldn't load the docs"),
-      };
-      if (tree.paths.contains(path) || tree.others.contains(path)) {
-        throw StateError('It already exists');
-      }
-      final oid = await api.commitFiles(
-        t,
-        nameWithOwner: repository.nameWithOwner,
-        branch: tree.branch,
-        expectedHeadOid: await api.branchHead(
-          t,
-          repository.nameWithOwner,
-          tree.branch,
-        ),
-        additions: {path: ''},
-        message: 'Create $path',
-      );
-      _setTree(
-        repo,
-        DocsLoaded(
-          api.DocsTree(
-            branch: tree.branch,
-            paths: [...tree.paths, path]
-              ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase())),
-            others: tree.others,
-            truncated: tree.truncated,
-          ),
-        ),
-      );
+      await Future.wait(earlier);
+      final oid = await commitNew(repository, tree.branch, path);
+      _files[doc] = (branch: tree.branch, text: '', headOid: oid);
+      final current = opened.peek();
+      if (current?.doc == doc) current!.headOid = oid;
       // Its folders are on GitHub now.
       _setFolders(repo, {
         for (final f in newFolders.peek()[repo] ?? const <String>{})
           if (!path.startsWith('$f/')) f,
       });
-      final doc = Doc(repo: repo, path: path);
-      _files[doc] = (branch: tree.branch, text: '', headOid: oid);
-      open(doc);
     } catch (error) {
+      _files.remove(doc);
+      if (trees.peek()[repo] case DocsLoaded(:final tree)) {
+        _setTree(repo, DocsLoaded(_without(tree, {path})));
+      }
+      // What was typed in it stays, to be copied out.
+      if (opened.peek()?.doc == doc && !dirty.peek()) _close();
       repositories.fail('Could not create $path: $error');
+    } finally {
+      _creating.remove(doc);
+      done.complete();
     }
   }
+
+  static api.DocsTree _with(api.DocsTree tree, String path) => api.DocsTree(
+    branch: tree.branch,
+    paths: [...tree.paths, path]
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase())),
+    others: tree.others,
+    truncated: tree.truncated,
+  );
+
+  static api.DocsTree _without(api.DocsTree tree, Set<String> paths) =>
+      api.DocsTree(
+        branch: tree.branch,
+        paths: [...tree.paths.where((p) => !paths.contains(p))],
+        others: [...tree.others.where((p) => !paths.contains(p))],
+        truncated: tree.truncated,
+      );
 
   /// Asks, then deletes the doc `path`, or (`folder`) everything in the
   /// folder `path`, the files the tree doesn't show included.
   Future<void> delete(RepoId repo, String path, {bool folder = false}) async {
     // What is there now, so the prompt names all that goes.
+    await Future.wait([..._creating.values]);
     await load(repo);
     final tree = switch (trees.peek()[repo]) {
       DocsLoaded(:final tree) => tree,
@@ -271,9 +329,9 @@ class Docs {
         folder
             ? 'Deletes everything in $path from ${tree.branch} on GitHub.'
             : 'Deletes $path from ${tree.branch} on GitHub.',
-        if (others.isNotEmpty) ...[
+        if (folder && others.isNotEmpty) ...[
           '\nThis includes ${others.length == 1 ? '1 file' : '${others.length} files'} '
-              'the docs tree doesn\'t show:',
+              'besides docs:',
           for (final other in others.take(shown))
             other.substring(path.length + 1),
           if (others.length > shown) 'and ${others.length - shown} more',
@@ -314,17 +372,7 @@ class Docs {
       return false;
     }
     final gone = files.toSet();
-    _setTree(
-      repo,
-      DocsLoaded(
-        api.DocsTree(
-          branch: tree.branch,
-          paths: [...tree.paths.where((p) => !gone.contains(p))],
-          others: [...tree.others.where((p) => !gone.contains(p))],
-          truncated: tree.truncated,
-        ),
-      ),
-    );
+    _setTree(repo, DocsLoaded(_without(tree, gone)));
     _files.removeWhere((d, _) => d.repo == repo && gone.contains(d.path));
     final current = opened.peek()?.doc;
     if (current?.repo == repo && gone.contains(current?.path)) _close();
@@ -366,6 +414,8 @@ class Docs {
 
   /// Reads `open`'s doc from GitHub.
   Future<void> _read(OpenDoc open) async {
+    // Not on GitHub yet: there is nothing to read.
+    if (_creating.containsKey(open.doc)) return;
     final repository = repositories.find(open.doc.repo);
     final t = token;
     if (repository == null || t == null) return;
@@ -514,6 +564,8 @@ class Docs {
         : message.trim();
     saving.value = true;
     try {
+      // A new doc is committed first.
+      await _creating[open.doc];
       final oid = await api.commitDoc(
         t,
         nameWithOwner: repository.nameWithOwner,

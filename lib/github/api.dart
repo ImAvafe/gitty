@@ -501,16 +501,23 @@ String? draftUrl(String? projectUrl, int? itemDatabaseId) =>
 Future<NewDraft> addDraftIssue(
   String token,
   String projectId,
-  String title,
-) async {
+  String title, {
+  String body = '',
+  List<String> assigneeIds = const [],
+}) async {
   final data = await query(
     token,
-    r'''mutation($project: ID!, $title: String!) {
-  addProjectV2DraftIssue(input: { projectId: $project, title: $title }) {
+    r'''mutation($project: ID!, $title: String!, $body: String, $assignees: [ID!]) {
+  addProjectV2DraftIssue(input: { projectId: $project, title: $title, body: $body, assigneeIds: $assignees }) {
     projectItem { id databaseId project { url } content { ... on DraftIssue { id } } }
   }
 }''',
-    {'project': projectId, 'title': title},
+    {
+      'project': projectId,
+      'title': title,
+      'body': body,
+      'assignees': assigneeIds,
+    },
   );
   final item = data['addProjectV2DraftIssue']?['projectItem'];
   final itemId = item?['id'], draftId = item?['content']?['id'];
@@ -710,18 +717,8 @@ class Item {
   final String? url;
 }
 
-/// A Project's board, without sub-issues (they show under their parent,
-/// as GitHub has them); null if there is no such Project (deleted).
-Future<Board?> projectBoard(String token, String projectId) async {
-  const q = r'''query($id: ID!, $after: String) {
-  node(id: $id) {
-    ... on ProjectV2 {
-      url
-      field(name: "Status") {
-        ... on ProjectV2SingleSelectField { id options { id name } }
-      }
-      items(first: 100, after: $after) {
-        nodes {
+/// What is read of a Project item.
+const _itemFields = r'''
           id
           databaseId
           type
@@ -733,7 +730,75 @@ Future<Board?> projectBoard(String token, String projectId) async {
             ... on Issue { id title url repository { nameWithOwner } assignees(first: 10) { nodes { login } } parent { id } }
             ... on PullRequest { id title url repository { nameWithOwner } assignees(first: 10) { nodes { login } } }
           }
-        }
+''';
+
+/// The item of `node`, on the Project at `projectUrl`; null for one not
+/// shown as a card.
+Item? _item(Json node, String? projectUrl) {
+  // An item whose content the token cannot see (a private repository's
+  // issue) has none: leave it out.
+  final content = node['content'] as Json?;
+  if (content == null) return null;
+  // A sub-issue is not a card: it shows under its parent, in the issue
+  // modal's Sub-issues (GitHub says which issues are).
+  if (content['parent'] != null) return null;
+  final contentId = content['id'] as String?;
+  if (contentId == null) return null;
+  return Item(
+    id: node['id'] as String,
+    kind: ItemKind.parse(node['type'] as String?),
+    contentId: contentId,
+    title: content['title'] as String? ?? '',
+    status: node['status']?['name'] as String?,
+    assignees: [
+      for (final a in (content['assignees']?['nodes'] as List? ?? const []))
+        a['login'] as String,
+    ],
+    repository: content['repository']?['nameWithOwner'] as String?,
+    url:
+        content['url'] as String? ??
+        draftUrl(projectUrl, (node['databaseId'] as num?)?.toInt()),
+  );
+}
+
+/// The items of each of `projectIds` that GitHub's Project filter finds for
+/// `text`, in one request; by Project id.
+Future<Map<String, List<Item>>> searchItems(
+  String token,
+  List<String> projectIds,
+  String text,
+) async {
+  if (projectIds.isEmpty) return const {};
+  final ids = [for (var i = 0; i < projectIds.length; i++) i];
+  final data = await query(
+    token,
+    '''query(\$q: String!, ${ids.map((i) => '\$p$i: ID!').join(', ')}) {
+${ids.map((i) => '  p$i: node(id: \$p$i) { ... on ProjectV2 { url items(first: 20, query: \$q) { nodes { $_itemFields } } } }').join('\n')}
+}''',
+    {'q': text, for (final i in ids) 'p$i': projectIds[i]},
+  );
+  return {
+    for (final i in ids)
+      projectIds[i]: [
+        for (final node in (data['p$i']?['items']?['nodes'] as List? ?? []))
+          ?_item(node as Json, data['p$i']?['url'] as String?),
+      ],
+  };
+}
+
+/// A Project's board, without sub-issues (they show under their parent,
+/// as GitHub has them); null if there is no such Project (deleted).
+Future<Board?> projectBoard(String token, String projectId) async {
+  const q =
+      '''query(\$id: ID!, \$after: String) {
+  node(id: \$id) {
+    ... on ProjectV2 {
+      url
+      field(name: "Status") {
+        ... on ProjectV2SingleSelectField { id options { id name } }
+      }
+      items(first: 100, after: \$after) {
+        nodes { $_itemFields }
         pageInfo { hasNextPage endCursor }
       }
     }
@@ -761,35 +826,7 @@ Future<Board?> projectBoard(String token, String projectId) async {
   });
   if (!found) return null;
 
-  final items = <Item>[];
-  for (final node in nodes) {
-    // An item whose content the token cannot see (a private repository's
-    // issue) has none: leave it out.
-    final content = node['content'] as Json?;
-    if (content == null) continue;
-    // A sub-issue is not a card: it shows under its parent, in the issue
-    // modal's Sub-issues (GitHub says which issues are).
-    if (content['parent'] != null) continue;
-    final contentId = content['id'] as String?;
-    if (contentId == null) continue;
-    items.add(
-      Item(
-        id: node['id'] as String,
-        kind: ItemKind.parse(node['type'] as String?),
-        contentId: contentId,
-        title: content['title'] as String? ?? '',
-        status: node['status']?['name'] as String?,
-        assignees: [
-          for (final a in (content['assignees']?['nodes'] as List? ?? const []))
-            a['login'] as String,
-        ],
-        repository: content['repository']?['nameWithOwner'] as String?,
-        url:
-            content['url'] as String? ??
-            draftUrl(projectUrl, (node['databaseId'] as num?)?.toInt()),
-      ),
-    );
-  }
+  final items = [for (final node in nodes) ?_item(node, projectUrl)];
   return Board(statusField: statusField, statuses: statuses, items: items);
 }
 
@@ -801,14 +838,21 @@ typedef NewIssue = ({String id, String url});
 Future<NewIssue> createIssue(
   String token,
   String repositoryId,
-  String title,
-) async {
+  String title, {
+  String body = '',
+  List<String> assigneeIds = const [],
+}) async {
   final data = await query(
     token,
-    r'''mutation($repo: ID!, $title: String!) {
-  createIssue(input: { repositoryId: $repo, title: $title }) { issue { id url } }
+    r'''mutation($repo: ID!, $title: String!, $body: String, $assignees: [ID!]) {
+  createIssue(input: { repositoryId: $repo, title: $title, body: $body, assigneeIds: $assignees }) { issue { id url } }
 }''',
-    {'repo': repositoryId, 'title': title},
+    {
+      'repo': repositoryId,
+      'title': title,
+      'body': body,
+      'assignees': assigneeIds,
+    },
   );
   final issue = data['createIssue']?['issue'];
   final id = issue?['id'], url = issue?['url'];

@@ -321,7 +321,13 @@ class Issues {
 
   /// Opens an issue titled `title` in `repo`, with `status` (a column's),
   /// and puts it on the board. On the Inbox, it is a draft.
-  Future<void> add(RepoId repo, String status, String title) async {
+  Future<void> add(
+    RepoId repo,
+    String status,
+    String title, {
+    String body = '',
+    List<details_api.Person> assignees = const [],
+  }) async {
     title = title.trim();
     final repository = repositories.find(repo);
     final t = token;
@@ -341,7 +347,7 @@ class Issues {
         repo: repo,
         title: title,
         status: status,
-        assignedToMe: false,
+        assignedToMe: assignees.any((a) => a.id == userState.user.peek()?.id),
         url: null,
         kind: repository.isInbox ? ItemKind.draftIssue : ItemKind.issue,
         itemId: null,
@@ -353,10 +359,22 @@ class Issues {
     final String item;
     try {
       if (repository.isInbox) {
-        final draft = await api.addDraftIssue(t, projectId, title);
+        final draft = await api.addDraftIssue(
+          t,
+          projectId,
+          title,
+          body: body,
+          assigneeIds: [for (final a in assignees) a.id],
+        );
         (content, url, item) = (draft.draftId, draft.url, draft.itemId);
       } else {
-        final issue = await api.createIssue(t, repository.repositoryId, title);
+        final issue = await api.createIssue(
+          t,
+          repository.repositoryId,
+          title,
+          body: body,
+          assigneeIds: [for (final a in assignees) a.id],
+        );
         item = await api.addItem(t, projectId, issue.id);
         (content, url) = (issue.id, issue.url);
       }

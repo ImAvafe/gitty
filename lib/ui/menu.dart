@@ -52,6 +52,12 @@ class MenuItem extends MenuEntry {
 
 const _width = 224.0;
 
+/// Whether the keyboard is in an open menu, which takes Escape itself.
+bool menuHasFocus() =>
+    FocusManager.instance.primaryFocus?.context
+        ?.findAncestorWidgetOfExactType<_Panel>() !=
+    null;
+
 /// The menu of `entries` (made as it opens). Opened with a `position` (a
 /// press's global one), it opens there, kept inside the window. Else it is
 /// under `child`, which anchors it: lined up with its left edge, or its right edge when `alignEnd` (a
@@ -221,7 +227,8 @@ class _PanelState extends State<_Panel> {
           .height(32)
           .padding(.horizontal(8))
           .borderRadius(.all(TwRadius.md()))
-          .onHovered(.color(GD.secondary())),
+          .onHovered(.color(GD.secondary()))
+          .onFocused(.color(GD.secondary())),
       child: Row(
         spacing: 8,
         children: [
