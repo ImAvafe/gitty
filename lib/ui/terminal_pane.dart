@@ -10,7 +10,7 @@ import 'package:signals/signals_flutter.dart';
 import 'package:xterm/xterm.dart';
 
 import '../state/terminal.dart';
-import '../theme/gitdash_theme.dart';
+import '../theme/gitty_theme.dart';
 import 'common.dart';
 import 'confirm_modal.dart';
 import 'drag.dart';

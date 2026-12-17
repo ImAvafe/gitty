@@ -16,11 +16,11 @@ class MainFlutterWindow: NSWindow {
   }
 }
 
-/// `gitdash/native` (lib/github/native.dart): the Keychain, opening links
+/// `gitty/native` (lib/github/native.dart): the Keychain, opening links
 /// and the app's appearance, without a package for each.
 enum NativeChannel {
   static func register(with messenger: FlutterBinaryMessenger) {
-    let channel = FlutterMethodChannel(name: "gitdash/native", binaryMessenger: messenger)
+    let channel = FlutterMethodChannel(name: "gitty/native", binaryMessenger: messenger)
     channel.setMethodCallHandler { call, result in
       switch call.method {
       case "keychainLoad":
@@ -60,19 +60,34 @@ enum NativeChannel {
 
 /// The GitHub token, a generic password in the login keychain.
 enum Keychain {
-  private static let base: [String: Any] = [
-    kSecClass as String: kSecClassGenericPassword,
-    kSecAttrService as String: "io.github.imavafe.gitdash",
-    kSecAttrAccount as String: "github-token",
-  ]
+  private static let base = item(service: "io.github.imavafe.gitty")
 
+  /// Where the app kept the token when it was called GitDash.
+  private static let legacy = item(service: "io.github.imavafe.gitdash")
+
+  private static func item(service: String) -> [String: Any] {
+    [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: service,
+      kSecAttrAccount as String: "github-token",
+    ]
+  }
+
+  /// The saved token; one GitDash saved is moved to Gitty's item first.
   static func load() -> String? {
-    var query = base
+    if let token = read(base) { return token }
+    guard let token = read(legacy) else { return nil }
+    if save(token) == errSecSuccess { SecItemDelete(legacy as CFDictionary) }
+    return token
+  }
+
+  private static func read(_ item: [String: Any]) -> String? {
+    var query = item
     query[kSecReturnData as String] = true
     query[kSecMatchLimit as String] = kSecMatchLimitOne
-    var item: CFTypeRef?
-    guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-      let data = item as? Data
+    var result: CFTypeRef?
+    guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+      let data = result as? Data
     else { return nil }
     return String(data: data, encoding: .utf8)
   }
@@ -89,6 +104,7 @@ enum Keychain {
 
   static func delete() {
     SecItemDelete(base as CFDictionary)
+    SecItemDelete(legacy as CFDictionary)
   }
 
   static func message(_ status: OSStatus) -> String {

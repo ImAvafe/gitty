@@ -12,15 +12,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gitdash/app.dart';
-import 'package:gitdash/ui/markdown.dart';
-import 'package:gitdash/github/api.dart';
-import 'package:gitdash/github/details.dart';
-import 'package:gitdash/state/issue_view.dart';
-import 'package:gitdash/state/issues.dart';
-import 'package:gitdash/state/navigation.dart';
-import 'package:gitdash/state/repositories.dart';
-import 'package:gitdash/state/user.dart';
+import 'package:gitty/app.dart';
+import 'package:gitty/ui/markdown.dart';
+import 'package:gitty/github/api.dart';
+import 'package:gitty/github/details.dart';
+import 'package:gitty/state/issue_view.dart';
+import 'package:gitty/state/issues.dart';
+import 'package:gitty/state/navigation.dart';
+import 'package:gitty/state/repositories.dart';
+import 'package:gitty/state/user.dart';
 
 Future<void> _loadFonts() async {
   for (final (family, files) in [
@@ -50,13 +50,13 @@ const _statuses = [
 ];
 
 void _seed() {
-  final gitdash = RepoId.of('ImAvafe/gitdash');
+  final gitty = RepoId.of('ImAvafe/gitty');
   final site = RepoId.of('ImAvafe/avafe.dev');
   repositories.list.value = [
     Repository(
-      id: gitdash,
-      name: 'gitdash',
-      nameWithOwner: 'ImAvafe/gitdash',
+      id: gitty,
+      name: 'gitty',
+      nameWithOwner: 'ImAvafe/gitty',
       repositoryId: 'R1',
       projectId: 'P1',
       favorite: true,
@@ -80,34 +80,34 @@ void _seed() {
         title: title,
         status: status,
         assignedToMe: me,
-        url: 'https://github.com/ImAvafe/gitdash/issues/$n',
+        url: 'https://github.com/ImAvafe/gitty/issues/$n',
         kind: ItemKind.issue,
         itemId: 'I$n',
         contentId: 'C$n',
       );
   issues.list.value = [
-    issue(gitdash, 'Migrate from gitdash-rs', 'In Progress', me: true),
-    issue(gitdash, 'Notifications for mentions and reviews', 'Todo'),
-    issue(gitdash, 'Keyboard shortcuts for moving cards', 'Todo', me: true),
-    issue(gitdash, 'Show pull requests on the board', 'Todo'),
-    issue(gitdash, 'Remember the sidebar width', 'In Progress'),
-    issue(gitdash, 'Sign in with GitHub (device flow)', 'Done'),
-    issue(gitdash, 'Drag cards between columns', 'Done'),
-    issue(site, 'Write the GitDash launch post', 'Todo', me: true),
+    issue(gitty, 'Migrate from gitty-rs', 'In Progress', me: true),
+    issue(gitty, 'Notifications for mentions and reviews', 'Todo'),
+    issue(gitty, 'Keyboard shortcuts for moving cards', 'Todo', me: true),
+    issue(gitty, 'Show pull requests on the board', 'Todo'),
+    issue(gitty, 'Remember the sidebar width', 'In Progress'),
+    issue(gitty, 'Sign in with GitHub (device flow)', 'Done'),
+    issue(gitty, 'Drag cards between columns', 'Done'),
+    issue(site, 'Write the Gitty launch post', 'Todo', me: true),
     issue(site, 'Dark mode', 'Done'),
   ];
   userState.user.value = const User(login: 'ImAvafe', id: 'U1');
   userState.signIn.value = const SignedIn();
-  navigation.selected.value = FavoriteNav(gitdash);
+  navigation.selected.value = FavoriteNav(gitty);
 }
 
 Details _details() {
   const me = Person(id: 'U1', login: 'ImAvafe', avatarUrl: '');
-  const repo = RepositoryName(id: 'R1', nameWithOwner: 'ImAvafe/gitdash');
+  const repo = RepositoryName(id: 'R1', nameWithOwner: 'ImAvafe/gitty');
   SubIssue sub(int i, String title, String state) => SubIssue(
     id: 'S$i',
     title: title,
-    url: 'https://github.com/ImAvafe/gitdash/issues/${10 + i}',
+    url: 'https://github.com/ImAvafe/gitty/issues/${10 + i}',
     state: state,
     repository: repo,
   );
@@ -162,7 +162,7 @@ Future<void> _pump(WidgetTester tester) async {
   tester.view.physicalSize = const Size(1920, 1080);
   tester.view.devicePixelRatio = 1;
   await tester.pumpWidget(
-    const RepaintBoundary(key: ValueKey('shot'), child: GitDashApp()),
+    const RepaintBoundary(key: ValueKey('shot'), child: GittyApp()),
   );
   await tester.pump();
 }
@@ -175,7 +175,7 @@ void main() {
     // engine's fonts-changed notice that follows would land after a test
     // ends, as a frame still pending: the app's own fonts are in already.
     SystemChannels.system.setMessageHandler((_) async => null);
-    for (final name in ['gitdash/native', 'window_manager']) {
+    for (final name in ['gitty/native', 'window_manager']) {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(MethodChannel(name), (_) async => null);
     }

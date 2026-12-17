@@ -1,4 +1,4 @@
-/// The GraphQL calls GitDash makes, with typed results.
+/// The GraphQL calls Gitty makes, with typed results.
 library;
 
 import 'dart:developer' as developer;
@@ -130,33 +130,46 @@ class ProjectRef {
   final bool closed;
 }
 
-/// What GitDash titled a repository's Project before Projects were marked
-/// (`{repo name} - GitDash`): how one of those is found, to mark it.
+/// What the app, as GitDash, titled a repository's Project before Projects
+/// were marked (`{repo name} - GitDash`): how one of those is found, to
+/// mark it.
 String _unmarkedTitle(String nameWithOwner) =>
     '${nameWithOwner.split('/').last} - GitDash';
 
-/// What a GitDash Project's short description starts with, before its
-/// repository's `owner/name`: what makes a Project a GitDash board, and for
+/// What a Gitty Project's short description starts with, before its
+/// repository's `owner/name`: what makes a Project a Gitty board, and for
 /// which repository, whatever it is titled.
-const _marker = 'GitDash board for ';
+const _marker = 'Gitty board for ';
+
+/// [_marker] from when the app was called GitDash. A Project marked with it
+/// is still a board, and is marked again with [_marker] when it is found
+/// ([_gittyProject]).
+const _legacyMarker = 'GitDash board for ';
 
 /// The short description that marks a Project as `nameWithOwner`'s board.
-String gitdashDescription(String nameWithOwner) => '$_marker$nameWithOwner';
+String gittyDescription(String nameWithOwner) => '$_marker$nameWithOwner';
 
 /// The repository (`owner/name`) a Project with `description` is the
-/// GitDash board of, or null if it is not one.
+/// Gitty board of (marked as one by Gitty or GitDash), or null if it is not
+/// one.
 String? markedRepository(String? description) {
-  if (description == null || !description.startsWith(_marker)) return null;
+  if (description == null) return null;
+  final marker = description.startsWith(_marker)
+      ? _marker
+      : description.startsWith(_legacyMarker)
+      ? _legacyMarker
+      : null;
+  if (marker == null) return null;
   final name = description
-      .substring(_marker.length)
+      .substring(marker.length)
       .trim()
       .split(RegExp(r'\s'))[0];
   return RegExp(r'^[\w.-]+/[\w.-]+$').hasMatch(name) ? name : null;
 }
 
-/// A GitDash Project: a Project marked as a repository's board.
-class GitdashProject {
-  const GitdashProject({
+/// A Gitty Project: a Project marked as a repository's board.
+class GittyProject {
+  const GittyProject({
     required this.id,
     required this.title,
     required this.closed,
@@ -168,7 +181,7 @@ class GitdashProject {
   final String id;
   final String title;
 
-  /// A closed one is a board removed from GitDash.
+  /// A closed one is a board removed from Gitty.
   final bool closed;
 
   /// Its repository, `owner/name`.
@@ -178,9 +191,9 @@ class GitdashProject {
   final String? repositoryId;
 }
 
-/// The GitDash Projects `owner` (a user's or an organization's node id)
+/// The Gitty Projects `owner` (a user's or an organization's node id)
 /// has, open and closed.
-Future<List<GitdashProject>> _ownerProjects(String token, String owner) async {
+Future<List<GittyProject>> _ownerProjects(String token, String owner) async {
   const q = r'''query($owner: ID!, $after: String) {
   node(id: $owner) {
     ... on ProjectV2Owner {
@@ -197,20 +210,34 @@ Future<List<GitdashProject>> _ownerProjects(String token, String owner) async {
   final nodes = await _paginate(token, q, {
     'owner': owner,
   }, (data) => data['node']?['projectsV2'] as Json?);
-  return [for (final node in nodes) ?await _gitdashProject(token, node)];
+  return [for (final node in nodes) ?await _gittyProject(token, node)];
 }
 
-/// The GitDash Project `node` is, or null if it is not one.
-Future<GitdashProject?> _gitdashProject(String token, Json node) async {
-  final repository = markedRepository(node['shortDescription'] as String?);
+/// The Gitty Project `node` is, or null if it is not one. One still marked
+/// as a GitDash board is marked as a Gitty one now (the rest of its short
+/// description kept); if GitHub refuses, it stays a board all the same.
+Future<GittyProject?> _gittyProject(String token, Json node) async {
+  final description = node['shortDescription'] as String?;
+  final repository = markedRepository(description);
   if (repository == null) return null;
+  if (description != null && description.startsWith(_legacyMarker)) {
+    try {
+      await updateProject(
+        token,
+        node['id'] as String,
+        shortDescription: _marker + description.substring(_legacyMarker.length),
+      );
+    } on GitHubError catch (error) {
+      developer.log('$repository: not marked as Gitty: $error', name: 'gitty');
+    }
+  }
   // Its repository is linked to it when they have the same owner; else it
   // is looked up.
   final linked = [
     for (final r in (node['repositories']?['nodes'] as List? ?? const []))
       if (r is Json && r['nameWithOwner'] == repository) r['id'] as String,
   ];
-  return GitdashProject(
+  return GittyProject(
     id: node['id'] as String,
     title: node['title'] as String,
     closed: node['closed'] as bool? ?? false,
@@ -230,7 +257,7 @@ Future<String?> _repositoryId(String token, String nameWithOwner) async {
     );
     return data['repository']?['id'] as String?;
   } on OtherError catch (error) {
-    developer.log('$nameWithOwner: not found: $error', name: 'gitdash');
+    developer.log('$nameWithOwner: not found: $error', name: 'gitty');
     return null;
   }
 }
@@ -254,14 +281,11 @@ Future<List<String>> _organizations(String token) async {
   return [for (final node in nodes) node['id'] as String];
 }
 
-/// The boards added to GitDash: the open GitDash Projects of the user
+/// The boards added to Gitty: the open Gitty Projects of the user
 /// (`viewerId`) and of their organizations, one per repository (the first
 /// found). Those whose repository the token cannot see are left out.
-Future<List<GitdashProject>> gitdashProjects(
-  String token,
-  String viewerId,
-) async {
-  final found = <String, GitdashProject>{};
+Future<List<GittyProject>> gittyProjects(String token, String viewerId) async {
+  final found = <String, GittyProject>{};
   for (final owner in [viewerId, ...await _organizations(token)]) {
     for (final project in await _ownerProjects(token, owner)) {
       if (project.closed || project.repositoryId == null) continue;
@@ -339,18 +363,18 @@ Future<ProjectRef> _createProject(
   return ProjectRef.fromJson(data['createProjectV2']['projectV2'] as Json);
 }
 
-/// Makes `repository`'s GitDash Project, or finds the one made before: one
+/// Makes `repository`'s Gitty Project, or finds the one made before: one
 /// marked as its board (reopened if it was closed, when the board was
-/// removed), else an unmarked one titled `{repo name} - GitDash` (made
+/// removed), else an unmarked one titled `{repo name} - Gitty` (made
 /// before Projects were marked), which is marked now and titled with the
 /// repository's name. An organization's repository gets a Project of the
 /// organization's (a Project links only to its owner's repositories), or
 /// the user's if they may not make one there; anyone else's, the user's. A
 /// new one is titled with the repository's name, marked, linked to the repository when GitHub allows it, and has the
 /// repository's open issues on it. GitHub gives a new Project its default
-/// Status field (Todo, In Progress, Done); GitDash puts Backburner before
+/// Status field (Todo, In Progress, Done); Gitty puts Backburner before
 /// them.
-Future<GitdashProject> ensureGitdashProject(
+Future<GittyProject> ensureGittyProject(
   String token,
   String viewerId,
   RepositoryRef repository,
@@ -360,7 +384,7 @@ Future<GitdashProject> ensureGitdashProject(
       ? repository.ownerId
       : null;
   final owners = [?organization, viewerId];
-  GitdashProject made(String id, String title) => GitdashProject(
+  GittyProject made(String id, String title) => GittyProject(
     id: id,
     title: title,
     closed: false,
@@ -387,7 +411,7 @@ Future<GitdashProject> ensureGitdashProject(
       token,
       found.id,
       title: title,
-      shortDescription: gitdashDescription(name),
+      shortDescription: gittyDescription(name),
     );
     return made(found.id, title);
   }
@@ -399,7 +423,7 @@ Future<GitdashProject> ensureGitdashProject(
     } on GitHubError catch (error) {
       developer.log(
         "$title: not made in the organization ($error); making it the user's",
-        name: 'gitdash',
+        name: 'gitty',
       );
       project = await _createProject(token, viewerId, title);
     }
@@ -409,7 +433,7 @@ Future<GitdashProject> ensureGitdashProject(
   await updateProject(
     token,
     project.id,
-    shortDescription: gitdashDescription(name),
+    shortDescription: gittyDescription(name),
   );
 
   // Shows the Project on the repository's Projects tab; refused when the
@@ -423,13 +447,13 @@ Future<GitdashProject> ensureGitdashProject(
       {'project': project.id, 'repo': repository.id},
     );
   } on GitHubError catch (error) {
-    developer.log('$title: not linked to $name: $error', name: 'gitdash');
+    developer.log('$title: not linked to $name: $error', name: 'gitty');
   }
 
   try {
     await _addBackburner(token, project.id);
   } on GitHubError catch (error) {
-    developer.log('$title: no Backburner column: $error', name: 'gitdash');
+    developer.log('$title: no Backburner column: $error', name: 'gitty');
   }
 
   for (final issue in await _openIssueIds(token, name)) {
@@ -438,13 +462,17 @@ Future<GitdashProject> ensureGitdashProject(
   return made(project.id, project.title);
 }
 
-/// The short description that marks a Project as the user's GitDash Inbox.
-const inboxDescription = 'GitDash inbox';
+/// The short description that marks a Project as the user's Gitty Inbox.
+const inboxDescription = 'Gitty inbox';
+
+/// [inboxDescription] from when the app was called GitDash.
+const _legacyInboxDescription = 'GitDash inbox';
 
 /// The user's Inbox Project: theirs (`viewerId`), linked to no repository,
-/// marked by [inboxDescription] (reopened if it was closed). Made if there
-/// is none, titled Inbox. Its drafts are open or done: its Status options
-/// are made Todo and Done ([_openOrDone]).
+/// marked by [inboxDescription] (reopened if it was closed; one marked by
+/// GitDash's is marked by Gitty's now). Made if there is none, titled
+/// Inbox. Its drafts are open or done: its Status options are made Todo and
+/// Done ([_openOrDone]).
 Future<String> ensureInbox(String token, String viewerId) async {
   const q = r'''query($owner: ID!, $after: String) {
   node(id: $owner) {
@@ -459,18 +487,28 @@ Future<String> ensureInbox(String token, String viewerId) async {
   final nodes = await _paginate(token, q, {
     'owner': viewerId,
   }, (data) => data['node']?['projectsV2'] as Json?);
-  final inboxes =
-      [
-        for (final node in nodes)
-          if ((node['shortDescription'] as String?)?.trim() == inboxDescription)
-            node,
-      ]..sort(
-        (a, b) => (a['closed'] == true ? 1 : 0) - (b['closed'] == true ? 1 : 0),
-      );
+  String? description(Json node) =>
+      (node['shortDescription'] as String?)?.trim();
+  // Open ones first, then Gitty's before GitDash's.
+  int rank(Json node) =>
+      (node['closed'] == true ? 2 : 0) +
+      (description(node) == inboxDescription ? 0 : 1);
+  final inboxes = [
+    for (final node in nodes)
+      if (description(node) case inboxDescription || _legacyInboxDescription)
+        node,
+  ]..sort((a, b) => rank(a) - rank(b));
   final String id;
   if (inboxes.firstOrNull case final inbox?) {
     id = inbox['id'] as String;
     if (inbox['closed'] == true) await updateProject(token, id, closed: false);
+    if (description(inbox) != inboxDescription) {
+      try {
+        await updateProject(token, id, shortDescription: inboxDescription);
+      } on GitHubError catch (error) {
+        developer.log('Inbox: not marked as Gitty: $error', name: 'gitty');
+      }
+    }
   } else {
     id = (await _createProject(token, viewerId, 'Inbox')).id;
     await updateProject(token, id, shortDescription: inboxDescription);
@@ -480,7 +518,7 @@ Future<String> ensureInbox(String token, String viewerId) async {
   } on GitHubError catch (error) {
     developer.log(
       'Inbox: Status not set to Todo and Done: $error',
-      name: 'gitdash',
+      name: 'gitty',
     );
   }
   return id;
@@ -554,7 +592,7 @@ Future<String> convertDraft(
   throw const OtherError('GitHub made no issue');
 }
 
-/// The Status column GitDash adds before a new Project's own.
+/// The Status column Gitty adds before a new Project's own.
 const backburner = 'Backburner';
 
 /// A Project's Status field: its node id and its options (each with its

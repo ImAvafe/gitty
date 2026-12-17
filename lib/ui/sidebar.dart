@@ -12,7 +12,7 @@ import 'package:signals/signals_flutter.dart';
 
 import '../state/navigation.dart';
 import '../state/repositories.dart';
-import '../theme/gitdash_theme.dart';
+import '../theme/gitty_theme.dart';
 import 'common.dart';
 import 'drag.dart';
 import 'icon.dart';
@@ -69,7 +69,7 @@ class _Topbar extends StatelessWidget {
         ),
         IconButton(
           Icons.bell,
-          onPress: () => developer.log('notifications', name: 'gitdash'),
+          onPress: () => developer.log('notifications', name: 'gitty'),
         ),
         const SizedBox(width: 8),
         IconButton(

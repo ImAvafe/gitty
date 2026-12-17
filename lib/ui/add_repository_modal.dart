@@ -1,5 +1,5 @@
 /// Figma "AddRepositoryModal": every repository the user can reach, to add
-/// one to GitDash. The sidebar's Repositories "+" opens it. Typing filters
+/// one to Gitty. The sidebar's Repositories "+" opens it. Typing filters
 /// the list, the arrow keys move the highlight, Return or Add repository
 /// adds the highlighted one (making its GitHub Project), and Escape, the
 /// dismiss button, Cancel or a press beside it closes it. A name the user
@@ -15,7 +15,7 @@ import 'package:signals/signals_flutter.dart';
 import '../github/api.dart' show RepositoryRef, repositoryName;
 import '../state/repositories.dart';
 import '../state/user.dart';
-import '../theme/gitdash_theme.dart';
+import '../theme/gitty_theme.dart';
 import 'common.dart';
 import 'icon.dart';
 import 'modal.dart';
@@ -255,7 +255,7 @@ class _AddRepositoryModalState extends State<AddRepositoryModal> {
         'Creates the private repository $creating on your GitHub account, '
             'and its Project “$creating”.',
       _ when highlighted == null => 'Adding a project creates it on your GitHub account, from one of your repositories.',
-      _ when added => '$name is already on GitDash.',
+      _ when added => '$name is already on Gitty.',
       _ =>
         'Adding $name creates the Project “$name” on your GitHub '
             'account, with the repository’s open issues.',

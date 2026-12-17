@@ -1,4 +1,4 @@
-/// GitDash's theme: the Figma file's semantic colors (its "Theme / Light"
+/// Gitty's theme: the Figma file's semantic colors (its "Theme / Light"
 /// and "Theme / Dark" collections) as Mix color tokens, over the Tailwind
 /// tokens of `tw_scope.dart` (spacing, radii, text sizes, shadows). The app
 /// follows the system's appearance unless the profile menu picks one.
@@ -17,7 +17,7 @@ const fontSans = 'MonaSans';
 /// Roboto Mono, for the sign-in code (bundled in `assets/fonts`).
 const fontMono = 'RobotoMono';
 
-/// GitDash's semantic colors.
+/// Gitty's semantic colors.
 abstract final class GD {
   static const background = ColorToken('gd-background');
   static const foreground = ColorToken('gd-foreground');
@@ -165,10 +165,10 @@ final _dark = <ColorToken, Color>{
   GD.backdrop: Color(0x66000000),
 };
 
-/// The app's tokens in `brightness`: the Tailwind ones and GitDash's
+/// The app's tokens in `brightness`: the Tailwind ones and Gitty's
 /// colors. It sits above the app's navigator and overlay, so menus and
 /// modals see it too.
-Widget gitdashScope({required Brightness brightness, required Widget child}) =>
+Widget gittyScope({required Brightness brightness, required Widget child}) =>
     MixScope(
       colors: {
         ...twColors,

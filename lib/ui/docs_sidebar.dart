@@ -14,7 +14,7 @@ import '../github/docs.dart' show isMarkdown;
 import '../github/native.dart' show openUrl;
 import '../state/docs.dart';
 import '../state/repositories.dart';
-import '../theme/gitdash_theme.dart';
+import '../theme/gitty_theme.dart';
 import 'common.dart';
 import 'drag.dart';
 import 'icon.dart';

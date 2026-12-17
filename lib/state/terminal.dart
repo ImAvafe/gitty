@@ -52,7 +52,7 @@ class _PtyShell implements Shell {
       workingDirectory: directory != null && Directory(directory).existsSync()
           ? directory
           : Platform.environment['HOME'],
-      environment: const {'COLORTERM': 'truecolor', 'TERM_PROGRAM': 'GitDash'},
+      environment: const {'COLORTERM': 'truecolor', 'TERM_PROGRAM': 'Gitty'},
     ),
   );
 
@@ -218,7 +218,7 @@ class TerminalTab {
     try {
       return await runningProgram(pid).timeout(const Duration(seconds: 2));
     } catch (e) {
-      developer.log('terminal: no program: $e', name: 'gitdash');
+      developer.log('terminal: no program: $e', name: 'gitty');
       return null;
     }
   }
@@ -418,7 +418,7 @@ class Terminals {
         tab.directory = found[tab._shell.pid] ?? tab.directory;
       }
     } catch (e) {
-      developer.log('terminal: no folders: $e', name: 'gitdash');
+      developer.log('terminal: no folders: $e', name: 'gitty');
     }
   }
 
@@ -520,7 +520,7 @@ class Terminals {
     try {
       return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
     } catch (e) {
-      developer.log('terminal: ${file.path}: $e', name: 'gitdash');
+      developer.log('terminal: ${file.path}: $e', name: 'gitty');
       return {};
     }
   }
@@ -553,7 +553,7 @@ class Terminals {
         ..writeAsStringSync(jsonEncode(_saved));
       temporary.renameSync(file.path);
     } catch (e) {
-      developer.log('terminal: could not save: $e', name: 'gitdash');
+      developer.log('terminal: could not save: $e', name: 'gitty');
     }
   }
 

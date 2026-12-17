@@ -16,7 +16,7 @@ import '../github/native.dart';
 import '../state/docs.dart';
 import '../state/repositories.dart';
 import '../state/user.dart' show token;
-import '../theme/gitdash_theme.dart';
+import '../theme/gitty_theme.dart';
 import 'common.dart' show Label;
 
 /// A controller holding `source`, to give a [MarkdownEditor].
@@ -337,7 +337,7 @@ class MarkdownView extends StatelessWidget {
         );
     Color c(ColorToken token) => token.resolve(context);
     // gpt_markdown's blocks (code, tables, quotes, checkboxes) take their
-    // colors from Material's theme: GitDash's, in its light or dark.
+    // colors from Material's theme: Gitty's, in its light or dark.
     return material.Theme(
       data: material.ThemeData(
         brightness: brightness,

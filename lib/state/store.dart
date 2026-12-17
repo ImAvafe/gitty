@@ -1,8 +1,9 @@
-/// What GitDash keeps on the device between runs: what GitHub Projects
+/// What Gitty keeps on the device between runs: what GitHub Projects
 /// can't hold. That is the boards' order in the sidebar and which are
-/// favorites (by their GitDash Project's node id), and the appearance, as
+/// favorites (by their Gitty Project's node id), and the appearance, as
 /// JSON in the app's data directory (`~/Library/Application
-/// Support/io.github.imavafe.GitDash`). Which repositories are added, and what they are called, are
+/// Support/io.github.imavafe.Gitty`; what the app saved as GitDash is
+/// copied there). Which repositories are added, and what they are called, are
 /// on GitHub (`state/repositories.dart`). The GitHub token is not here:
 /// it is in the Keychain (`github/native.dart`).
 library;
@@ -13,7 +14,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
-const _file = 'gitdash.json';
+const _file = 'gitty.json';
 
 class Saved {
   Saved({List<SavedBoard>? boards, this.appearance}) : boards = boards ?? [];
@@ -40,7 +41,7 @@ class Saved {
   };
 }
 
-/// A board: its GitDash Project, and whether it is a favorite.
+/// A board: its Gitty Project, and whether it is a favorite.
 class SavedBoard {
   const SavedBoard({
     required this.projectId,
@@ -62,12 +63,12 @@ class SavedBoard {
     );
   }
 
-  /// Its GitDash Project's node id.
+  /// Its Gitty Project's node id.
   final String projectId;
   final bool favorite;
 
-  /// A board added before GitDash Projects were marked on GitHub, until it
-  /// is: its repository (`owner/name`) and the name it was given in GitDash
+  /// A board added before Gitty Projects were marked on GitHub, until it
+  /// is: its repository (`owner/name`) and the name it was given in Gitty
   /// (which becomes its Project's title).
   final ({String nameWithOwner, String? label})? unmarked;
 
@@ -89,20 +90,54 @@ File? _path() {
   if (testFile case final file?) return file;
   final home = Platform.environment['HOME'];
   if (home == null) return null;
-  return File(
-    '$home/Library/Application Support/io.github.imavafe.GitDash/$_file',
-  );
+  final path = File('${_directory(home, 'Gitty')}/$_file');
+  if (!_migrated) {
+    _migrated = true;
+    migrateDirectory(Directory(_directory(home, 'GitDash')), path);
+    migrate(containerFile(home), path);
+  }
+  return path;
+}
+
+/// The app's data directory in `home`, when the app is called `name`.
+String _directory(String home, String name) =>
+    '$home/Library/Application Support/io.github.imavafe.$name';
+
+/// Whether what was saved before has been looked for, this run.
+bool _migrated = false;
+
+/// What the app saved as GitDash, before it was renamed Gitty.
+const _legacyFile = 'gitdash.json';
+
+/// Copies the files of `old`, the data directory of the app when it was
+/// called GitDash, beside `path` (its [_legacyFile] to `path`), if there is
+/// no data directory yet.
+@visibleForTesting
+void migrateDirectory(Directory old, File path) {
+  try {
+    if (path.parent.existsSync() || !old.existsSync()) return;
+    for (final file in old.listSync().whereType<File>()) {
+      final name = file.uri.pathSegments.last;
+      migrate(
+        file,
+        name == _legacyFile ? path : File('${path.parent.path}/$name'),
+      );
+    }
+  } catch (e) {
+    developer.log('store: could not copy ${old.path}: $e', name: 'gitty');
+  }
 }
 
 /// Where `home`'s sandbox container kept the file, while the app was
-/// sandboxed.
+/// sandboxed (and called GitDash).
 @visibleForTesting
 File containerFile(String home) => File(
   '$home/Library/Containers/io.github.imavafe.gitdash/Data/Library/'
-  'Application Support/io.github.imavafe.GitDash/$_file',
+  'Application Support/io.github.imavafe.GitDash/$_legacyFile',
 );
 
-/// Copies what a sandboxed GitDash saved to `path`, if nothing is there yet.
+/// Copies `old` to `path` (what GitDash saved, sandboxed or not), if
+/// nothing is there yet.
 @visibleForTesting
 void migrate(File old, File path) {
   try {
@@ -110,7 +145,7 @@ void migrate(File old, File path) {
     path.parent.createSync(recursive: true);
     old.copySync(path.path);
   } catch (e) {
-    developer.log('store: could not copy ${old.path}: $e', name: 'gitdash');
+    developer.log('store: could not copy ${old.path}: $e', name: 'gitty');
   }
 }
 
@@ -124,17 +159,13 @@ File? dataFile(String name) {
 /// What was saved; nothing on the first run (or if the file is unreadable).
 Saved load() {
   final path = _path();
-  final home = Platform.environment['HOME'];
-  if (testFile == null && path != null && home != null) {
-    migrate(containerFile(home), path);
-  }
   if (path == null || !path.existsSync()) return Saved();
   try {
     return Saved.fromJson(
       jsonDecode(path.readAsStringSync()) as Map<String, dynamic>,
     );
   } catch (e) {
-    developer.log('store: ${path.path} is not readable: $e', name: 'gitdash');
+    developer.log('store: ${path.path} is not readable: $e', name: 'gitty');
     return Saved();
   }
 }
@@ -151,7 +182,7 @@ void update(void Function(Saved saved) f) {
 void _save(Saved saved) {
   final path = _path();
   if (path == null) {
-    developer.log('store: no data directory', name: 'gitdash');
+    developer.log('store: no data directory', name: 'gitty');
     return;
   }
   try {
@@ -162,6 +193,6 @@ void _save(Saved saved) {
     );
     temporary.renameSync(path.path);
   } catch (e) {
-    developer.log('store: could not save ${path.path}: $e', name: 'gitdash');
+    developer.log('store: could not save ${path.path}: $e', name: 'gitty');
   }
 }

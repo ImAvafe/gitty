@@ -15,7 +15,7 @@ import '../state/issues.dart';
 import '../state/navigation.dart';
 import '../state/repositories.dart';
 import '../state/terminal.dart';
-import '../theme/gitdash_theme.dart';
+import '../theme/gitty_theme.dart';
 import 'common.dart';
 import 'doc_page.dart';
 import 'icon.dart';

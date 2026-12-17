@@ -1,5 +1,5 @@
 // The terminal pane with a fake shell: showing it, its tabs, dragging links
-// into it, and keeping what a sandboxed GitDash saved.
+// into it, and keeping what a sandboxed or older GitDash saved.
 library;
 
 import 'dart:async';
@@ -10,16 +10,16 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show FocusManager;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gitdash/app.dart';
-import 'package:gitdash/github/api.dart';
-import 'package:gitdash/state/issues.dart';
-import 'package:gitdash/state/navigation.dart';
-import 'package:gitdash/state/repositories.dart';
-import 'package:gitdash/state/store.dart' as store;
-import 'package:gitdash/state/terminal.dart';
-import 'package:gitdash/state/user.dart';
-import 'package:gitdash/ui/confirm_modal.dart';
-import 'package:gitdash/ui/terminal_pane.dart';
+import 'package:gitty/app.dart';
+import 'package:gitty/github/api.dart';
+import 'package:gitty/state/issues.dart';
+import 'package:gitty/state/navigation.dart';
+import 'package:gitty/state/repositories.dart';
+import 'package:gitty/state/store.dart' as store;
+import 'package:gitty/state/terminal.dart';
+import 'package:gitty/state/user.dart';
+import 'package:gitty/ui/confirm_modal.dart';
+import 'package:gitty/ui/terminal_pane.dart';
 
 class _FakeShell implements Shell {
   _FakeShell(this.directory, this.pid);
@@ -48,20 +48,20 @@ class _FakeShell implements Shell {
   void kill() => killed = true;
 }
 
-const _url = 'https://github.com/ImAvafe/gitdash/issues/1';
+const _url = 'https://github.com/ImAvafe/gitty/issues/1';
 
 void main() {
   final shells = <_FakeShell>[];
   // The program running in a shell, by its pid.
   final running = <int, String>{};
-  final saved = Directory.systemTemp.createTempSync('gitdash-terminal');
-  store.testFile = File('${saved.path}/gitdash.json');
+  final saved = Directory.systemTemp.createTempSync('gitty-terminal');
+  store.testFile = File('${saved.path}/gitty.json');
   tearDownAll(() => saved.deleteSync(recursive: true));
 
   setUp(() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    for (final name in ['gitdash/native', 'window_manager']) {
+    for (final name in ['gitty/native', 'window_manager']) {
       messenger.setMockMethodCallHandler(
         MethodChannel(name),
         (_) async => null,
@@ -83,12 +83,12 @@ void main() {
     final file = File('${saved.path}/terminals.json');
     if (file.existsSync()) file.deleteSync();
     terminals.reset();
-    final repo = RepoId.of('ImAvafe/gitdash');
+    final repo = RepoId.of('ImAvafe/gitty');
     repositories.list.value = [
       Repository(
         id: repo,
-        name: 'gitdash',
-        nameWithOwner: 'ImAvafe/gitdash',
+        name: 'gitty',
+        nameWithOwner: 'ImAvafe/gitty',
         repositoryId: 'R1',
         projectId: 'P1',
         favorite: true,
@@ -130,7 +130,7 @@ void main() {
     tester.view.physicalSize = const Size(1920, 1080);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(const GitDashApp());
+    await tester.pumpWidget(const GittyApp());
     await tester.pump();
   }
 
@@ -341,7 +341,7 @@ void main() {
     );
     expect(find.byType(TerminalPane), findsNothing);
 
-    navigation.selected.value = FavoriteNav(RepoId.of('ImAvafe/gitdash'));
+    navigation.selected.value = FavoriteNav(RepoId.of('ImAvafe/gitty'));
     await tester.pumpAndSettle();
     expect(terminals.tabs.value, first);
     expect(shells, hasLength(3));
@@ -425,11 +425,28 @@ void main() {
 
   test('what a sandboxed GitDash saved is copied over, once', () {
     final old = File('${saved.path}/old.json')..writeAsStringSync('old');
-    final path = File('${saved.path}/new/gitdash.json');
+    final path = File('${saved.path}/new/gitty.json');
     store.migrate(old, path);
     expect(path.readAsStringSync(), 'old');
     path.writeAsStringSync('newer');
     store.migrate(old, path);
     expect(path.readAsStringSync(), 'newer');
+  });
+
+  test("what GitDash saved is copied to Gitty's directory, once", () {
+    final old = Directory('${saved.path}/io.github.imavafe.GitDash')
+      ..createSync();
+    File('${old.path}/gitdash.json').writeAsStringSync('boards');
+    File('${old.path}/terminals.json').writeAsStringSync('tabs');
+    final path = File('${saved.path}/io.github.imavafe.Gitty/gitty.json');
+    store.migrateDirectory(old, path);
+    expect(path.readAsStringSync(), 'boards');
+    expect(
+      File('${path.parent.path}/terminals.json').readAsStringSync(),
+      'tabs',
+    );
+    File('${path.parent.path}/terminals.json').deleteSync();
+    store.migrateDirectory(old, path);
+    expect(File('${path.parent.path}/terminals.json').existsSync(), isFalse);
   });
 }

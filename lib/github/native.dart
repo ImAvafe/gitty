@@ -1,4 +1,4 @@
-/// What GitDash asks of macOS through its runner (`MainFlutterWindow.swift`):
+/// What Gitty asks of macOS through its runner (`MainFlutterWindow.swift`):
 /// the Keychain, opening links, and the window's appearance. A small
 /// channel of its own instead of a package for each.
 library;
@@ -7,7 +7,7 @@ import 'dart:developer' as developer;
 
 import 'package:flutter/services.dart';
 
-const _channel = MethodChannel('gitdash/native');
+const _channel = MethodChannel('gitty/native');
 
 /// The GitHub token in the macOS Keychain.
 abstract final class Keychain {
@@ -17,7 +17,7 @@ abstract final class Keychain {
       final token = await _channel.invokeMethod<String>('keychainLoad');
       return (token == null || token.isEmpty) ? null : token;
     } on PlatformException catch (e) {
-      developer.log('keychain: ${e.message}', name: 'gitdash');
+      developer.log('keychain: ${e.message}', name: 'gitty');
       return null;
     }
   }
@@ -31,7 +31,7 @@ abstract final class Keychain {
     try {
       await _channel.invokeMethod<void>('keychainDelete');
     } on PlatformException catch (e) {
-      developer.log('keychain: ${e.message}', name: 'gitdash');
+      developer.log('keychain: ${e.message}', name: 'gitty');
     }
   }
 }
@@ -41,7 +41,7 @@ Future<void> openUrl(String url) async {
   try {
     await _channel.invokeMethod<void>('openUrl', url);
   } on PlatformException catch (e) {
-    developer.log('openUrl: ${e.message}', name: 'gitdash');
+    developer.log('openUrl: ${e.message}', name: 'gitty');
   }
 }
 
@@ -55,6 +55,6 @@ Future<void> setWindowAppearance(String? appearance) async {
   try {
     await _channel.invokeMethod<void>('setAppearance', appearance);
   } on PlatformException catch (e) {
-    developer.log('appearance: ${e.message}', name: 'gitdash');
+    developer.log('appearance: ${e.message}', name: 'gitty');
   }
 }

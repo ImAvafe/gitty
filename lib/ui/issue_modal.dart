@@ -18,7 +18,7 @@ import '../state/issue_view.dart';
 import '../state/issues.dart';
 import '../state/repositories.dart';
 import '../state/user.dart';
-import '../theme/gitdash_theme.dart';
+import '../theme/gitty_theme.dart';
 import 'common.dart';
 import 'confirm_modal.dart';
 import 'drag.dart';

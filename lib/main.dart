@@ -13,7 +13,7 @@ Future<void> main() async {
   // edge, each with a strip of its own for the traffic lights and for
   // dragging the window.
   const options = WindowOptions(
-    title: 'GitDash',
+    title: 'Gitty',
     size: Size(1280, 800),
     minimumSize: Size(800, 500),
     titleBarStyle: TitleBarStyle.hidden,
@@ -32,5 +32,5 @@ Future<void> main() async {
     },
   );
   connectGitHub();
-  runApp(const GitDashApp());
+  runApp(const GittyApp());
 }

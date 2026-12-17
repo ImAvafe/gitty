@@ -8,7 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:mix/mix.dart';
 import 'package:path_parsing/path_parsing.dart';
 
-import '../theme/gitdash_theme.dart';
+import '../theme/gitty_theme.dart';
 
 /// The icons there are.
 enum Icons {

@@ -8,7 +8,7 @@ import 'package:signals/signals_flutter.dart';
 
 import '../state/preferences.dart';
 import '../state/user.dart';
-import '../theme/gitdash_theme.dart';
+import '../theme/gitty_theme.dart';
 import 'common.dart';
 import 'icon.dart';
 import 'menu.dart';

@@ -17,7 +17,7 @@ import '../state/navigation.dart';
 import '../state/repositories.dart';
 import '../state/search.dart';
 import '../state/terminal.dart';
-import '../theme/gitdash_theme.dart';
+import '../theme/gitty_theme.dart';
 import 'add_repository_modal.dart';
 import 'commit_modal.dart';
 import 'common.dart' show commandHeld;

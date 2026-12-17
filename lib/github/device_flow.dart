@@ -1,7 +1,7 @@
 /// OAuth's device flow
 /// (https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow):
-/// GitDash asks GitHub for a code, the user enters it at
-/// github.com/login/device, and GitDash polls until GitHub hands over a
+/// Gitty asks GitHub for a code, the user enters it at
+/// github.com/login/device, and Gitty polls until GitHub hands over a
 /// token.
 library;
 
@@ -27,7 +27,7 @@ class DeviceCode {
     interval: (json['interval'] as num).toInt(),
   );
 
-  /// GitDash's handle on this sign-in; never shown.
+  /// Gitty's handle on this sign-in; never shown.
   final String deviceCode;
 
   /// The code the user types at `verificationUri`.

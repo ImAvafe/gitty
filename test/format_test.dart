@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gitdash/state/issues.dart';
-import 'package:gitdash/ui/issue_modal.dart';
+import 'package:gitty/state/issues.dart';
+import 'package:gitty/ui/issue_modal.dart';
 
 void main() {
   final now = DateTime.utc(2026, 12, 14, 12);

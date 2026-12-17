@@ -8,7 +8,7 @@ import 'package:code_forge/code_forge.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mix/mix.dart';
 
-import '../theme/gitdash_theme.dart';
+import '../theme/gitty_theme.dart';
 import 'markdown.dart';
 
 /// The box without its editor: `px-3 py-2.5`, `rounded-lg`, the card's

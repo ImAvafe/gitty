@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:mix/mix.dart';
 import 'package:signals/signals_flutter.dart';
 
-import '../theme/gitdash_theme.dart';
+import '../theme/gitty_theme.dart';
 import 'common.dart';
 import 'modal.dart';
 import 'text_box.dart' show textBoxFrame;

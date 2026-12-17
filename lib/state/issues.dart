@@ -1,4 +1,4 @@
-/// Issues: the items of the added repositories' GitDash Projects. Changes
+/// Issues: the items of the added repositories' Gitty Projects. Changes
 /// show at once and go to GitHub behind them; one GitHub refuses is undone
 /// and its error shown. Moves (and Status changes) and renames are kept in
 /// a history that Command-Z undoes and Command-Shift-Z redoes; deletions
@@ -32,7 +32,7 @@ enum StatusKind {
   inProgress,
   done,
 
-  /// No status, or one GitDash doesn't know.
+  /// No status, or one Gitty doesn't know.
   other;
 
   static StatusKind of(String status) {

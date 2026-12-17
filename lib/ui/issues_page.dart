@@ -1,6 +1,6 @@
 /// Figma "IssuesPage": a repository's board, a task section per status. A
-/// repository whose GitDash Project was deleted on GitHub shows a prompt to
-/// remove it from GitDash instead.
+/// repository whose Gitty Project was deleted on GitHub shows a prompt to
+/// remove it from Gitty instead.
 library;
 
 import 'package:flutter/widgets.dart';
@@ -9,7 +9,7 @@ import 'package:signals/signals_flutter.dart';
 
 import '../state/issues.dart';
 import '../state/repositories.dart';
-import '../theme/gitdash_theme.dart';
+import '../theme/gitty_theme.dart';
 import 'common.dart';
 import 'task_section.dart';
 
@@ -75,7 +75,7 @@ class _ProjectGone extends StatelessWidget {
           ),
           Label(
             "$name's GitHub Project is gone. Remove $name from "
-            'GitDash? You can add it again later to make a new Project.',
+            'Gitty? You can add it again later to make a new Project.',
             weight: medium,
             color: GD.mutedForeground,
             align: TextAlign.center,
@@ -93,7 +93,7 @@ class _ProjectGone extends StatelessWidget {
                 .borderRadius(.all(TwRadius.lg()))
                 .color(GD.destructive()),
             child: const Label(
-              'Remove from GitDash',
+              'Remove from Gitty',
               weight: semibold,
               color: GD.destructiveForeground,
             ),

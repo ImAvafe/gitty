@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:remix/remix.dart';
 
-import '../theme/gitdash_theme.dart';
+import '../theme/gitty_theme.dart';
 import 'common.dart';
 import 'icon.dart';
 
@@ -153,7 +153,7 @@ class _Panel extends StatefulWidget {
 
 class _PanelState extends State<_Panel> {
   // A click in another app or window doesn't reach Flutter's tap regions:
-  // the menu closes when GitDash's window stops being the active one, as
+  // the menu closes when Gitty's window stops being the active one, as
   // native menus do.
   late final AppLifecycleListener _lifecycle;
 

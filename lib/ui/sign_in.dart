@@ -8,7 +8,7 @@ import 'package:mix/mix.dart';
 import 'package:signals/signals_flutter.dart';
 
 import '../state/user.dart';
-import '../theme/gitdash_theme.dart';
+import '../theme/gitty_theme.dart';
 import 'common.dart';
 import 'icon.dart';
 
@@ -112,9 +112,9 @@ class _Welcome extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _content([
     const _Heading(
-      'Sign in to GitDash',
+      'Sign in to Gitty',
       'Your GitHub Projects as boards. Sign in with GitHub to get started.',
-      eyebrow: 'GitDash',
+      eyebrow: 'Gitty',
     ),
     _primary(
       requesting ? 'Asking GitHub…' : 'Sign in with GitHub',
@@ -123,7 +123,7 @@ class _Welcome extends StatelessWidget {
       enabled: !requesting,
     ),
     const Label(
-      'GitDash talks to GitHub directly. Your token stays in your keychain.',
+      'Gitty talks to GitHub directly. Your token stays in your keychain.',
       size: TwText.sm,
       weight: medium,
       color: GD.mutedForeground,
@@ -196,7 +196,7 @@ class _EnterCodeState extends State<_EnterCode> {
               .color(GD.success()),
         ),
         const Label(
-          'Waiting for you to authorize GitDash…',
+          'Waiting for you to authorize Gitty…',
           size: TwText.sm,
           weight: medium,
           color: GD.mutedForeground,

@@ -10,7 +10,7 @@ import 'package:signals/signals_flutter.dart';
 
 import '../state/issues.dart';
 import '../state/repositories.dart';
-import '../theme/gitdash_theme.dart';
+import '../theme/gitty_theme.dart';
 import 'add_task_button.dart';
 import 'common.dart';
 import 'task.dart';

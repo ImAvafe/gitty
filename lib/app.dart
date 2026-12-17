@@ -1,4 +1,4 @@
-/// GitDash's root: the theme for the appearance, then the sign-in screen
+/// Gitty's root: the theme for the appearance, then the sign-in screen
 /// until someone is signed in, then the interface.
 library;
 
@@ -12,7 +12,7 @@ import 'state/navigation.dart';
 import 'state/preferences.dart';
 import 'state/repositories.dart';
 import 'state/user.dart';
-import 'theme/gitdash_theme.dart';
+import 'theme/gitty_theme.dart';
 import 'ui/interface.dart';
 import 'ui/sign_in.dart';
 
@@ -28,7 +28,7 @@ void connectGitHub() {
         case SignedIn():
           repositories.refresh();
         case Failed(:final message):
-          developer.log('GitHub sign-in: $message', name: 'gitdash');
+          developer.log('GitHub sign-in: $message', name: 'gitty');
         default:
       }
     });
@@ -42,14 +42,14 @@ void connectGitHub() {
   });
 }
 
-class GitDashApp extends StatefulWidget {
-  const GitDashApp({super.key});
+class GittyApp extends StatefulWidget {
+  const GittyApp({super.key});
 
   @override
-  State<GitDashApp> createState() => _GitDashAppState();
+  State<GittyApp> createState() => _GittyAppState();
 }
 
-class _GitDashAppState extends State<GitDashApp> {
+class _GittyAppState extends State<GittyApp> {
   /// The one screen, in an overlay of its own: the app needs no routes, but
   /// drags and menus float in an [Overlay].
   late final _screen = OverlayEntry(
@@ -70,7 +70,7 @@ class _GitDashAppState extends State<GitDashApp> {
 
   @override
   Widget build(BuildContext context) => WidgetsApp(
-    title: 'GitDash',
+    title: 'Gitty',
     color: const Color(0xFF16A34A),
     debugShowCheckedModeBanner: false,
     // Selectable text hands Escape up as a DismissIntent; with nothing over
@@ -84,7 +84,7 @@ class _GitDashAppState extends State<GitDashApp> {
       DefaultWidgetsLocalizations.delegate,
     ],
     builder: (context, _) => SignalBuilder(
-      builder: (context) => gitdashScope(
+      builder: (context) => gittyScope(
         brightness: preferences.brightness(
           MediaQuery.platformBrightnessOf(context),
         ),

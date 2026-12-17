@@ -1,6 +1,6 @@
 {
-    "name": "gitdash",
-    "short_name": "gitdash",
+    "name": "gitty",
+    "short_name": "gitty",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

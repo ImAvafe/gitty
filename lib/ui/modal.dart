@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mix/mix.dart';
 
-import '../theme/gitdash_theme.dart';
+import '../theme/gitty_theme.dart';
 
 class ModalFrame extends StatefulWidget {
   const ModalFrame({

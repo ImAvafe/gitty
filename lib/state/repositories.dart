@@ -1,12 +1,12 @@
-/// The repositories the user added, each with its GitDash Project: the
+/// The repositories the user added, each with its Gitty Project: the
 /// sidebar's boards.
 ///
 /// The user adds repositories from every one they can reach (theirs, their
 /// collaborations, their organizations'). Adding one makes it a GitHub
 /// Project titled with the repository's name (or finds the one made before),
 /// whose Status options are the board's columns. GitHub is where the boards
-/// are: a Project whose short description is `GitDash board for
-/// owner/name` is one (`api.gitdashProjects`), what GitDash calls it is its
+/// are: a Project whose short description is `Gitty board for
+/// owner/name` is one (`api.gittyProjects`), what Gitty calls it is its
 /// title, renaming it renames the Project, and removing it closes the
 /// Project. Only their order and the favorites, which GitHub can't keep,
 /// are kept on the device (`store.dart`).
@@ -62,7 +62,7 @@ class Repository {
   );
 
   /// The board of `project`.
-  factory Repository.of(api.GitdashProject project, {bool favorite = false}) {
+  factory Repository.of(api.GittyProject project, {bool favorite = false}) {
     final name = project.nameWithOwner.split('/').last;
     final shown = project.title.trim();
     return Repository(
@@ -98,7 +98,7 @@ class Repository {
   /// The repository's node id.
   final String repositoryId;
 
-  /// Its GitDash Project's node id; null if it has none (it was deleted on
+  /// Its Gitty Project's node id; null if it has none (it was deleted on
   /// GitHub).
   final String? projectId;
   final bool favorite;
@@ -185,7 +185,7 @@ class Repositories {
       ? inbox.peek()
       : list.peek().where((r) => r.id == id).firstOrNull;
 
-  /// What GitDash calls it (its [Repository.title]), empty if there is no
+  /// What Gitty calls it (its [Repository.title]), empty if there is no
   /// such repository.
   String name(RepoId id) => find(id)?.title ?? '';
 
@@ -195,7 +195,7 @@ class Repositories {
 
   /// Shows `message` on the page until the next fetch or change.
   void fail(String message) {
-    developer.log(message, name: 'gitdash');
+    developer.log(message, name: 'gitty');
     error.value = message;
   }
 
@@ -274,7 +274,7 @@ class Repositories {
     }
   }
 
-  /// Adds `repository`: makes its GitDash Project (or finds the one made
+  /// Adds `repository`: makes its Gitty Project (or finds the one made
   /// before), then shows its board.
   Future<void> add(api.RepositoryRef repository) async {
     final t = token;
@@ -284,7 +284,7 @@ class Repositories {
     adding.value = repository.nameWithOwner;
     error.value = null;
     try {
-      final project = await api.ensureGitdashProject(t, viewer, repository);
+      final project = await api.ensureGittyProject(t, viewer, repository);
       final added = Repository.of(project);
       batch(() {
         list.value = [...list.peek(), added];
@@ -320,7 +320,7 @@ class Repositories {
     await add(repository);
   }
 
-  /// Removes a repository from GitDash: closes its GitHub Project (adding
+  /// Removes a repository from Gitty: closes its GitHub Project (adding
   /// it again reopens it). If GitHub refuses, it comes back.
   Future<void> remove(RepoId id) async {
     final at = list.peek().indexWhere((r) => r.id == id);
@@ -399,11 +399,11 @@ class Repositories {
     if (t == null) return;
     error.value = null;
     loading.value = true;
-    final List<api.GitdashProject> found;
+    final List<api.GittyProject> found;
     String? inboxProject;
     try {
       await _mark(t);
-      found = await api.gitdashProjects(t, userState.id);
+      found = await api.gittyProjects(t, userState.id);
       inboxProject = await _ensureInbox(t);
     } on GitHubError catch (e) {
       batch(() {
@@ -413,7 +413,7 @@ class Repositories {
       return;
     }
     final saved = store.load().boards;
-    int place(api.GitdashProject p) {
+    int place(api.GittyProject p) {
       final at = saved.indexWhere((b) => b.projectId == p.id);
       return at < 0 ? saved.length : at;
     }
@@ -483,7 +483,7 @@ class Repositories {
   /// The board of `project`, a favorite if it is `saved` as one, with the
   /// columns fetched `before` (until it is fetched again).
   static Repository _board(
-    api.GitdashProject project,
+    api.GittyProject project,
     List<store.SavedBoard> saved,
     Map<RepoId, Repository> before,
   ) {
@@ -495,8 +495,8 @@ class Repositories {
   }
 
   /// Marks the boards saved on the device before boards were on GitHub:
-  /// their Projects get GitDash's short description, and are titled the
-  /// name each was given in GitDash, else the repository's name (no longer
+  /// their Projects get Gitty's short description, and are titled the
+  /// name each was given in Gitty, else the repository's name (no longer
   /// `{repo name} - GitDash`). One GitHub refuses stays
   /// saved as it was, for next time.
   Future<void> _mark(String token) async {
@@ -509,11 +509,11 @@ class Repositories {
         await api.updateProject(
           token,
           project,
-          shortDescription: api.gitdashDescription(u.nameWithOwner),
+          shortDescription: api.gittyDescription(u.nameWithOwner),
           title: u.label ?? u.nameWithOwner.split('/').last,
         );
       } on GitHubError catch (e) {
-        developer.log('${u.nameWithOwner}: not marked: $e', name: 'gitdash');
+        developer.log('${u.nameWithOwner}: not marked: $e', name: 'gitty');
         continue;
       }
       store.update((saved) {

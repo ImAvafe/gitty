@@ -2,18 +2,26 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gitdash/github/api.dart' as api;
-import 'package:gitdash/state/store.dart' as store;
+import 'package:gitty/github/api.dart' as api;
+import 'package:gitty/state/store.dart' as store;
 
 void main() {
   test("a Project's short description marks it as a repository's board", () {
-    final description = api.gitdashDescription('ImAvafe/gitdash');
-    expect(description, 'GitDash board for ImAvafe/gitdash');
-    expect(api.markedRepository(description), 'ImAvafe/gitdash');
-    expect(api.markedRepository('$description\nNotes'), 'ImAvafe/gitdash');
+    final description = api.gittyDescription('ImAvafe/gitty');
+    expect(description, 'Gitty board for ImAvafe/gitty');
+    expect(api.markedRepository(description), 'ImAvafe/gitty');
+    expect(api.markedRepository('$description\nNotes'), 'ImAvafe/gitty');
     expect(api.markedRepository('My board'), isNull);
-    expect(api.markedRepository('GitDash board for nobody'), isNull);
+    expect(api.markedRepository('Gitty board for nobody'), isNull);
     expect(api.markedRepository(null), isNull);
+  });
+
+  test('a Project GitDash marked is still a board', () {
+    expect(
+      api.markedRepository('GitDash board for ImAvafe/gitty'),
+      'ImAvafe/gitty',
+    );
+    expect(api.markedRepository('GitDash board for nobody'), isNull);
   });
 
   test("a draft's link opens its item in its Project's side panel", () {
@@ -31,8 +39,8 @@ void main() {
   group('saved boards', () {
     late Directory dir;
     setUp(() {
-      dir = Directory.systemTemp.createTempSync('gitdash-store');
-      store.testFile = File('${dir.path}/gitdash.json');
+      dir = Directory.systemTemp.createTempSync('gitty-store');
+      store.testFile = File('${dir.path}/gitty.json');
     });
     tearDown(() => dir.deleteSync(recursive: true));
 
@@ -41,7 +49,7 @@ void main() {
         jsonEncode({
           'repositories': [
             {
-              'name_with_owner': 'ImAvafe/gitdash',
+              'name_with_owner': 'ImAvafe/gitty',
               'repository_id': 'R1',
               'project_id': 'P1',
               'favorite': true,

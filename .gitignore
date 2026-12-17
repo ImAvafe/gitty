@@ -48,4 +48,4 @@ app.*.map.json
 .widget_preview/
 
 # The dev launcher (tool/build_dev_dmg.sh): it has this machine's path built in.
-/GitDash Dev.dmg
+/Gitty Dev.dmg

@@ -1,7 +1,7 @@
 /// Figma "TabButton": a sidebar row. Selected it is gray (darker on
 /// hover); hovered, gray with a "more" button. A repository's "more"
 /// button (or a right click) opens its menu: favorite or unfavorite it,
-/// rename it (in GitDash: its row turns into a field, Return saves and
+/// rename it (in Gitty: its row turns into a field, Return saves and
 /// Escape cancels), open it on GitHub, copy its link, remove it.
 library;
 
@@ -13,7 +13,7 @@ import '../github/native.dart';
 import '../state/navigation.dart';
 import '../state/repositories.dart';
 import '../state/search.dart';
-import '../theme/gitdash_theme.dart';
+import '../theme/gitty_theme.dart';
 import 'common.dart';
 import 'confirm_modal.dart';
 import 'icon.dart';

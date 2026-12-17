@@ -106,7 +106,7 @@ class UserState {
       signIn.value = const SignedOut();
     } on GitHubError catch (error) {
       // Offline, say: stay signed out for now, keeping the token.
-      signIn.value = Failed("GitDash couldn't reach GitHub: $error");
+      signIn.value = Failed("Gitty couldn't reach GitHub: $error");
     }
   }
 
@@ -162,7 +162,7 @@ class UserState {
       await Keychain.save(token);
     } catch (error) {
       // Signed in all the same, until the app quits.
-      developer.log('keychain: $error', name: 'gitdash');
+      developer.log('keychain: $error', name: 'gitty');
     }
     _signedIn(token, viewer);
   }

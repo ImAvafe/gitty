@@ -12,25 +12,25 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gitdash/app.dart';
-import 'package:gitdash/github/api.dart';
-import 'package:gitdash/github/details.dart';
-import 'package:gitdash/github/docs.dart';
-import 'package:gitdash/state/docs.dart';
-import 'package:gitdash/ui/docs_sidebar.dart';
-import 'package:gitdash/ui/confirm_modal.dart';
-import 'package:gitdash/ui/markdown.dart';
-import 'package:gitdash/state/issue_view.dart';
-import 'package:gitdash/state/issues.dart';
-import 'package:gitdash/state/navigation.dart';
-import 'package:gitdash/state/repositories.dart';
-import 'package:gitdash/state/search.dart';
-import 'package:gitdash/ui/task_modal.dart';
-import 'package:gitdash/state/store.dart' as store;
-import 'package:gitdash/state/user.dart';
-import 'package:gitdash/ui/icon.dart';
-import 'package:gitdash/ui/sidebar.dart';
-import 'package:gitdash/ui/task.dart';
+import 'package:gitty/app.dart';
+import 'package:gitty/github/api.dart';
+import 'package:gitty/github/details.dart';
+import 'package:gitty/github/docs.dart';
+import 'package:gitty/state/docs.dart';
+import 'package:gitty/ui/docs_sidebar.dart';
+import 'package:gitty/ui/confirm_modal.dart';
+import 'package:gitty/ui/markdown.dart';
+import 'package:gitty/state/issue_view.dart';
+import 'package:gitty/state/issues.dart';
+import 'package:gitty/state/navigation.dart';
+import 'package:gitty/state/repositories.dart';
+import 'package:gitty/state/search.dart';
+import 'package:gitty/ui/task_modal.dart';
+import 'package:gitty/state/store.dart' as store;
+import 'package:gitty/state/user.dart';
+import 'package:gitty/ui/icon.dart';
+import 'package:gitty/ui/sidebar.dart';
+import 'package:gitty/ui/task.dart';
 
 Future<void> _loadFonts() async {
   for (final (family, files) in [
@@ -60,13 +60,13 @@ const _statuses = [
 ];
 
 void _seed() {
-  final gitdash = RepoId.of('ImAvafe/gitdash');
+  final gitty = RepoId.of('ImAvafe/gitty');
   final site = RepoId.of('ImAvafe/avafe.dev');
   repositories.list.value = [
     Repository(
-      id: gitdash,
-      name: 'gitdash',
-      nameWithOwner: 'ImAvafe/gitdash',
+      id: gitty,
+      name: 'gitty',
+      nameWithOwner: 'ImAvafe/gitty',
       repositoryId: 'R1',
       projectId: 'P1',
       favorite: true,
@@ -90,20 +90,20 @@ void _seed() {
         title: title,
         status: status,
         assignedToMe: me,
-        url: 'https://github.com/ImAvafe/gitdash/issues/$n',
+        url: 'https://github.com/ImAvafe/gitty/issues/$n',
         kind: ItemKind.issue,
         itemId: 'I$n',
         contentId: 'C$n',
       );
   issues.list.value = [
-    issue(gitdash, 'Migrate from gitdash-rs', 'In Progress', me: true),
-    issue(gitdash, 'Notifications for mentions and reviews', 'Todo'),
-    issue(gitdash, 'Keyboard shortcuts for moving cards', 'Todo', me: true),
-    issue(gitdash, 'Show pull requests on the board', 'Todo'),
-    issue(gitdash, 'Remember the sidebar width', 'In Progress'),
-    issue(gitdash, 'Sign in with GitHub (device flow)', 'Done'),
-    issue(gitdash, 'Drag cards between columns', 'Done'),
-    issue(site, 'Write the GitDash launch post', 'Todo', me: true),
+    issue(gitty, 'Migrate from gitty-rs', 'In Progress', me: true),
+    issue(gitty, 'Notifications for mentions and reviews', 'Todo'),
+    issue(gitty, 'Keyboard shortcuts for moving cards', 'Todo', me: true),
+    issue(gitty, 'Show pull requests on the board', 'Todo'),
+    issue(gitty, 'Remember the sidebar width', 'In Progress'),
+    issue(gitty, 'Sign in with GitHub (device flow)', 'Done'),
+    issue(gitty, 'Drag cards between columns', 'Done'),
+    issue(site, 'Write the Gitty launch post', 'Todo', me: true),
     issue(site, 'Dark mode', 'Done'),
   ];
   repositories.inbox.value = Repository.inbox('PI').copyWith(
@@ -132,16 +132,16 @@ void _seed() {
   ];
   userState.user.value = const User(login: 'ImAvafe', id: 'U1');
   userState.signIn.value = const SignedIn();
-  navigation.selected.value = FavoriteNav(gitdash);
+  navigation.selected.value = FavoriteNav(gitty);
 }
 
 Details _details() {
   const me = Person(id: 'U1', login: 'ImAvafe', avatarUrl: '');
-  const repo = RepositoryName(id: 'R1', nameWithOwner: 'ImAvafe/gitdash');
+  const repo = RepositoryName(id: 'R1', nameWithOwner: 'ImAvafe/gitty');
   SubIssue sub(int i, String title, String state) => SubIssue(
     id: 'S$i',
     title: title,
-    url: 'https://github.com/ImAvafe/gitdash/issues/${10 + i}',
+    url: 'https://github.com/ImAvafe/gitty/issues/${10 + i}',
     state: state,
     repository: repo,
   );
@@ -179,16 +179,16 @@ Details _details() {
 Future<void> _pump(WidgetTester tester) async {
   tester.view.physicalSize = const Size(1920, 1080);
   tester.view.devicePixelRatio = 1;
-  await tester.pumpWidget(const GitDashApp());
+  await tester.pumpWidget(const GittyApp());
   await tester.pump();
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   String? clipboard;
-  final saved = Directory.systemTemp.createTempSync('gitdash-test');
+  final saved = Directory.systemTemp.createTempSync('gitty-test');
   // Saving goes to a file of the test's, not the user's.
-  store.testFile = File('${saved.path}/gitdash.json');
+  store.testFile = File('${saved.path}/gitty.json');
   tearDownAll(() => saved.deleteSync(recursive: true));
   setUpAll(() async {
     await _loadFonts();
@@ -198,7 +198,7 @@ void main() {
     SystemChannels.system.setMessageHandler((_) async => null);
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    for (final name in ['gitdash/native', 'window_manager']) {
+    for (final name in ['gitty/native', 'window_manager']) {
       messenger.setMockMethodCallHandler(
         MethodChannel(name),
         (_) async => null,
@@ -290,7 +290,7 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
     await tester.pump();
     expect(find.byKey(const ValueKey('task-title')), findsOneWidget);
-    expect(taskRequest.value?.repo, RepoId.of('ImAvafe/gitdash'));
+    expect(taskRequest.value?.repo, RepoId.of('ImAvafe/gitty'));
   });
 
   testWidgets('Tab goes through the task modal', (tester) async {
@@ -349,7 +349,7 @@ void main() {
   testWidgets('Escape closes the open doc', (tester) async {
     _seed();
     await _pump(tester);
-    final repo = RepoId.of('ImAvafe/gitdash');
+    final repo = RepoId.of('ImAvafe/gitty');
     docs.opened.value = OpenDoc(Doc(repo: repo, path: 'README.md'));
     await tester.pump();
     newTask();
@@ -427,7 +427,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Copy link'));
     await tester.pump();
-    expect(clipboard, 'https://github.com/ImAvafe/gitdash/issues/5');
+    expect(clipboard, 'https://github.com/ImAvafe/gitty/issues/5');
 
     // Picked with Command-click.
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
@@ -438,8 +438,8 @@ void main() {
     await tester.pump();
     expect(
       clipboard,
-      'https://github.com/ImAvafe/gitdash/issues/5\n'
-      'https://github.com/ImAvafe/gitdash/issues/7',
+      'https://github.com/ImAvafe/gitty/issues/5\n'
+      'https://github.com/ImAvafe/gitty/issues/7',
     );
 
     // Nothing picked: the task under the pointer.
@@ -450,7 +450,7 @@ void main() {
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    expect(clipboard, 'https://github.com/ImAvafe/gitdash/issues/5');
+    expect(clipboard, 'https://github.com/ImAvafe/gitty/issues/5');
     await mouse.removePointer();
   });
 
@@ -458,7 +458,7 @@ void main() {
     _seed();
     await _pump(tester);
     await openIssue(tester);
-    await tester.tap(find.text('Migrate from gitdash-rs').last);
+    await tester.tap(find.text('Migrate from gitty-rs').last);
     await tester.pump();
     await tester.enterText(find.byType(EditableText), 'Migrate to Flutter');
     await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -573,8 +573,7 @@ void main() {
     await _pump(tester);
     List<String> column(String status) => [
       for (final i in issues.list.value)
-        if (i.repo == RepoId.of('ImAvafe/gitdash') && i.status == status)
-          i.title,
+        if (i.repo == RepoId.of('ImAvafe/gitty') && i.status == status) i.title,
     ];
     Future<void> press({bool shift = false}) async {
       await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
@@ -673,7 +672,7 @@ void main() {
     repositories.available.value = const [
       RepositoryRef(
         id: 'R1',
-        nameWithOwner: 'ImAvafe/gitdash',
+        nameWithOwner: 'ImAvafe/gitty',
         isPrivate: false,
         ownerId: 'U1',
         ownerKind: 'User',
@@ -687,7 +686,7 @@ void main() {
     // The only row: highlighted.
     expect(find.text('Create repository'), findsOneWidget);
 
-    await tester.enterText(find.byType(EditableText), 'gitdash');
+    await tester.enterText(find.byType(EditableText), 'gitty');
     await tester.pump();
     expect(find.textContaining('Create '), findsNothing);
     repositories.pickerOpen.value = false;
@@ -715,7 +714,7 @@ void main() {
   });
 
   test('loading docs finishes, so creating and deleting go on', () async {
-    final repo = RepoId.of('ImAvafe/gitdash');
+    final repo = RepoId.of('ImAvafe/gitty');
     await docs.load(repo).timeout(const Duration(seconds: 1));
     // Again, once the first is done with.
     await docs.load(repo).timeout(const Duration(seconds: 1));
@@ -725,7 +724,7 @@ void main() {
     tester,
   ) async {
     _seed();
-    final repo = RepoId.of('ImAvafe/gitdash');
+    final repo = RepoId.of('ImAvafe/gitty');
     navigation.selected.value = RepositoryNav(repo);
     docs.trees.value = {
       repo: const DocsLoaded(DocsTree(branch: 'main', paths: ['a.md'])),
@@ -763,7 +762,7 @@ void main() {
 
   testWidgets('the docs sidebar resizes by its edge', (tester) async {
     _seed();
-    navigation.selected.value = RepositoryNav(RepoId.of('ImAvafe/gitdash'));
+    navigation.selected.value = RepositoryNav(RepoId.of('ImAvafe/gitty'));
     await _pump(tester);
     double width() => tester.getSize(find.byType(DocsSidebar)).width;
     final handle = find.byKey(const ValueKey('docs-resize'));
@@ -781,7 +780,7 @@ void main() {
 
   testWidgets('folders without docs show too', (tester) async {
     _seed();
-    final repo = RepoId.of('ImAvafe/gitdash');
+    final repo = RepoId.of('ImAvafe/gitty');
     navigation.selected.value = RepositoryNav(repo);
     docs.trees.value = {
       repo: const DocsLoaded(
@@ -813,7 +812,7 @@ void main() {
     // Other files show, and open on GitHub.
     final opened = <Object?>[];
     final messenger = tester.binding.defaultBinaryMessenger;
-    const channel = MethodChannel('gitdash/native');
+    const channel = MethodChannel('gitty/native');
     messenger.setMockMethodCallHandler(channel, (call) async {
       opened.add(call.arguments);
       return null;
@@ -822,7 +821,7 @@ void main() {
     await tester.tap(find.text('menu.dart'));
     await tester.pump();
     expect(opened, [
-      'https://github.com/ImAvafe/gitdash/blob/main/lib/ui/menu.dart',
+      'https://github.com/ImAvafe/gitty/blob/main/lib/ui/menu.dart',
     ]);
     expect(docs.opened.value, isNull);
 
@@ -839,10 +838,10 @@ void main() {
 
   testWidgets('a right click in the docs tree makes a folder', (tester) async {
     _seed();
-    final gitdash = RepoId.of('ImAvafe/gitdash');
-    navigation.selected.value = RepositoryNav(gitdash);
+    final gitty = RepoId.of('ImAvafe/gitty');
+    navigation.selected.value = RepositoryNav(gitty);
     docs.trees.value = {
-      gitdash: const DocsLoaded(
+      gitty: const DocsLoaded(
         DocsTree(branch: 'main', paths: ['docs/guide.md']),
       ),
     };
@@ -858,7 +857,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('create')));
     await tester.pump();
     expect(find.text('design'), findsOneWidget);
-    expect(docs.newFolders.value[gitdash], {'docs/design'});
+    expect(docs.newFolders.value[gitty], {'docs/design'});
     docs.newFolders.value = const {};
     await tester.pump();
   });
@@ -866,10 +865,10 @@ void main() {
   testWidgets('docs open from their sidebar; Command-S asks for a commit '
       'message', (tester) async {
     _seed();
-    final gitdash = RepoId.of('ImAvafe/gitdash');
-    navigation.selected.value = RepositoryNav(gitdash);
+    final gitty = RepoId.of('ImAvafe/gitty');
+    navigation.selected.value = RepositoryNav(gitty);
     docs.trees.value = {
-      gitdash: const DocsLoaded(
+      gitty: const DocsLoaded(
         DocsTree(branch: 'main', paths: ['README.md', 'docs/guide.md']),
       ),
     };
@@ -884,7 +883,7 @@ void main() {
     await tester.pump();
 
     // As if read from GitHub.
-    docs.opened.value = OpenDoc(Doc(repo: gitdash, path: 'docs/guide.md'))
+    docs.opened.value = OpenDoc(Doc(repo: gitty, path: 'docs/guide.md'))
       ..branch = 'main'
       ..saved = '# Guide\n'
       ..headOid = 'abc'

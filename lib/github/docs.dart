@@ -73,7 +73,7 @@ Future<DocsTree> docsTree(String token, String nameWithOwner) async {
   if (!reply.ok) throw OtherError('GitHub: HTTP ${reply.status}');
   final tree = jsonDecode(reply.body) as Json;
   if (tree['truncated'] == true) {
-    developer.log('$nameWithOwner: tree truncated', name: 'gitdash');
+    developer.log('$nameWithOwner: tree truncated', name: 'gitty');
   }
   final files = [
     for (final entry in (tree['tree'] as List? ?? const []).whereType<Json>())

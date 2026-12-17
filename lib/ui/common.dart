@@ -8,7 +8,7 @@ import 'package:remix/remix.dart';
 import 'package:signals/signals_flutter.dart';
 import 'package:window_manager/window_manager.dart';
 
-import '../theme/gitdash_theme.dart';
+import '../theme/gitty_theme.dart';
 import 'icon.dart';
 
 /// Whether Command is held: rows that Command and a key go to show that
@@ -193,7 +193,7 @@ class Button extends StatelessWidget {
   }
 }
 
-/// GitDash's text field (Remix's), in Mona Sans with the theme's caret and
+/// Gitty's text field (Remix's), in Mona Sans with the theme's caret and
 /// selection colors. Return runs `onSubmitted` when it has one (a field
 /// of several lines without one takes Return for a new line). `onEscape`
 /// runs when Escape is pressed in it. A click anywhere else lets go of it.

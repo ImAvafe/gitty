@@ -63,7 +63,7 @@ Future<Json> query(
   // Errors beside data are partial failures (an organization that hides
   // its projects from OAuth Apps, say): keep what came.
   for (final error in errors) {
-    developer.log('GitHub: ${error['message']}', name: 'gitdash');
+    developer.log('GitHub: ${error['message']}', name: 'gitty');
   }
   final data = reply['data'];
   if (data is Json) return data;

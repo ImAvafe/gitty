@@ -1,4 +1,4 @@
-/// GitHub, reached directly from the app: no server of GitDash's own.
+/// GitHub, reached directly from the app: no server of Gitty's own.
 /// Sign-in is OAuth's device flow (`device_flow.dart`), the token lives in
 /// the macOS Keychain (`native.dart`), and data comes from the GraphQL API
 /// (`graphql.dart`, `api.dart`, `details.dart`).
@@ -7,7 +7,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-/// GitDash's OAuth App (device flow on). A client ID is public: device flow
+/// Gitty's OAuth App (device flow on). A client ID is public: device flow
 /// needs no secret.
 const clientId = 'Ov23li8mOOgvfehC5r5Z';
 
@@ -16,7 +16,7 @@ const clientId = 'Ov23li8mOOgvfehC5r5Z';
 const scopes = 'project repo read:org';
 
 /// The `User-Agent` GitHub's API requires.
-const userAgent = 'GitDash';
+const userAgent = 'Gitty';
 
 final HttpClient _client = HttpClient()..userAgent = userAgent;
 
@@ -39,7 +39,7 @@ Future<HttpReply> get(String url, Map<String, String> headers) async {
   return HttpReply(response.statusCode, text);
 }
 
-/// POSTs `body` to `url` with `headers`, using `dart:io` so GitDash needs no
+/// POSTs `body` to `url` with `headers`, using `dart:io` so Gitty needs no
 /// HTTP package.
 Future<HttpReply> post(
   String url,
