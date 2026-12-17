@@ -5,10 +5,40 @@ library;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:remix/remix.dart';
+import 'package:signals/signals_flutter.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../theme/gitdash_theme.dart';
 import 'icon.dart';
+
+/// Whether Command is held: rows that Command and a key go to show that
+/// key ([ShortcutHint]). The interface keeps it up to date.
+final commandHeld = signal(false);
+
+/// The key (a digit or a letter) that, with Command, goes to its row; it
+/// shows at the row's end while Command is held.
+class ShortcutHint extends StatelessWidget {
+  const ShortcutHint(this.shortcut, {super.key});
+
+  final String shortcut;
+
+  @override
+  Widget build(BuildContext context) => Box(
+    style: BoxStyler()
+        .width(18)
+        .height(18)
+        .borderRadius(.all(TwRadius.sm()))
+        .border(.all(.color(GD.border())))
+        .alignment(Alignment.center),
+    child: Label(
+      shortcut,
+      size: TwText.xs,
+      weight: FontWeight.w500,
+      color: GD.mutedForeground,
+      height: 16,
+    ),
+  );
+}
 
 /// The height of the strip at the window's top that holds the traffic
 /// lights and drags the window (the window has no system title bar).
@@ -166,7 +196,7 @@ class Button extends StatelessWidget {
 /// GitDash's text field (Remix's), in Mona Sans with the theme's caret and
 /// selection colors. Return runs `onSubmitted` when it has one (a field
 /// of several lines without one takes Return for a new line). `onEscape`
-/// runs when Escape is pressed in it.
+/// runs when Escape is pressed in it. A click anywhere else lets go of it.
 class GitTextField extends StatelessWidget {
   const GitTextField({
     super.key,
@@ -217,6 +247,9 @@ class GitTextField extends StatelessWidget {
         textInputAction: onSubmitted != null ? TextInputAction.done : null,
         onChanged: onChanged,
         onSubmitted: onSubmitted,
+        // Only called while it has the focus; on macOS Flutter keeps it by
+        // default.
+        onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
         style: RemixTextFieldStyle(
           text: text(size, weight: weight),
           hintText: text(size, weight: weight, color: GD.mutedForeground),

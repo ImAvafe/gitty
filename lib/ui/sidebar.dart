@@ -89,6 +89,9 @@ class _Menus extends SignalWidget {
   Widget build(BuildContext context) {
     final all = repositories.list.value;
     final favorites = all.where((r) => r.favorite).toList();
+    // Command-1 to 9: favorites first, then the other projects.
+    final others = all.where((r) => !r.favorite).toList();
+    String? shortcut(int i) => i < 9 ? '${i + 1}' : null;
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -97,10 +100,10 @@ class _Menus extends SignalWidget {
           const Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TabButton(NewTaskNav(), Icons.add),
-              TabButton(SearchNav(), Icons.search),
-              TabButton(InboxNav(), Icons.inbox),
-              TabButton(AssignedNav(), Icons.person),
+              TabButton(NewTaskNav(), Icons.add, shortcut: 'N'),
+              TabButton(SearchNav(), Icons.search, shortcut: 'K'),
+              TabButton(InboxNav(), Icons.inbox, shortcut: 'I'),
+              TabButton(AssignedNav(), Icons.person, shortcut: 'A'),
             ],
           ),
           // Hidden until a repository is starred.
@@ -108,13 +111,17 @@ class _Menus extends SignalWidget {
             _Section(
               title: 'Favorites',
               children: [
-                for (final repo in favorites)
+                for (final (i, repo) in favorites.indexed)
                   _Sortable(
                     key: ValueKey(('favorite', repo.id)),
                     section: Section.favorites,
                     id: repo.id,
                     first: favorites.first.id,
-                    child: TabButton(FavoriteNav(repo.id), Icons.bookStar),
+                    child: TabButton(
+                      FavoriteNav(repo.id),
+                      Icons.bookStar,
+                      shortcut: shortcut(i),
+                    ),
                   ),
               ],
             ),
@@ -134,7 +141,13 @@ class _Menus extends SignalWidget {
                   section: Section.repositories,
                   id: repo.id,
                   first: all.first.id,
-                  child: TabButton(RepositoryNav(repo.id), Icons.book),
+                  child: TabButton(
+                    RepositoryNav(repo.id),
+                    Icons.book,
+                    shortcut: repo.favorite
+                        ? null
+                        : shortcut(favorites.length + others.indexOf(repo)),
+                  ),
                 ),
             ],
           ),

@@ -167,6 +167,15 @@ class Repositories {
 
   List<Repository> favorites() => list.value.where((r) => r.favorite).toList();
 
+  /// The rows Command-1 to 9 go to, in order: the favorites (under
+  /// Favorites), then the other boards (under Projects).
+  List<Nav> shortcutOrder() => [
+    for (final r in list.peek())
+      if (r.favorite) FavoriteNav(r.id),
+    for (final r in list.peek())
+      if (!r.favorite) RepositoryNav(r.id),
+  ];
+
   /// The board `id`: an added repository's, or the Inbox.
   Repository? find(RepoId id) => id == RepoId.inbox
       ? inbox.value

@@ -2,7 +2,9 @@
 /// They live here, not in the pane, so hiding the pane or going to another
 /// project leaves them running. Between runs each project's tabs are kept in
 /// `terminals.json` beside [store]'s file: the folder each was in and its old
-/// output. The shells themselves end with the app.
+/// output, and the folder the project was last in, which a new tab starts in
+/// when there is no tab to take it from. The shells themselves end with the
+/// app.
 library;
 
 import 'dart:async';
@@ -137,6 +139,40 @@ Future<String?> _foreground(int pid) async {
   return name.isEmpty ? 'A program' : name;
 }
 
+/// xterm's mouse reports, with the wheel's fixed: xterm 4.0.0 reports
+/// turning it up as button 68 and down as 69, which mean the wheel with
+/// Shift held, so programs that take the mouse (Claude Code) don't scroll.
+/// They are 64 and 65 (66 and 67 to the sides).
+class _Mouse implements TerminalMouseHandler {
+  const _Mouse();
+
+  @override
+  String? call(TerminalMouseEvent event) {
+    final button = event.button;
+    if (!button.isWheel) return defaultMouseHandler(event);
+    // The wheel has no release to report.
+    if (!event.state.mouseMode.reportScroll ||
+        event.buttonState == TerminalMouseButtonState.up) {
+      return null;
+    }
+    final id = button.id - 4;
+    final x = event.position.x + 1;
+    final y = event.position.y + 1;
+    final mode = event.state.mouseReportMode;
+    // A place past the most the encoding holds is sent as a null byte.
+    String char(int value) =>
+        value > (mode == MouseReportMode.normal ? 223 : 2015)
+        ? '\x00'
+        : String.fromCharCode(32 + value);
+    return switch (mode) {
+      MouseReportMode.sgr => '\x1b[<$id;$x;${y}M',
+      MouseReportMode.urxvt => '\x1b[${32 + id};$x;${y}M',
+      MouseReportMode.normal || MouseReportMode.utf =>
+        '\x1b[M${String.fromCharCode(32 + id)}${char(x)}${char(y)}',
+    };
+  }
+}
+
 /// One tab: a shell and the screen it writes to.
 class TerminalTab {
   TerminalTab._(
@@ -168,7 +204,7 @@ class TerminalTab {
   /// The folder its shell was last seen in.
   String? directory;
   late final StreamSubscription<String> _output;
-  final terminal = Terminal(maxLines: 10000);
+  final terminal = Terminal(maxLines: 10000, mouseHandler: const _Mouse());
   final controller = TerminalController();
   final focus = FocusNode(debugLabel: 'terminal');
 
@@ -294,12 +330,26 @@ class Terminals {
     open.peek() ? hide() : show();
   }
 
-  /// A new tab for the current project.
-  void add() {
-    if (_repo case final repo?) {
-      _add(repo);
-      _focus();
+  /// A new tab for the current project, in the folder its selected tab is in.
+  Future<void> add() async {
+    final repo = _repo;
+    if (repo == null) return;
+    final directory = await _directory(repo);
+    _add(repo, directory: directory);
+    if (repo == _repo) _focus();
+  }
+
+  /// The folder a new tab of `repo` starts in: the one its selected tab's
+  /// shell is in now, else the one the project was last in.
+  Future<String?> _directory(RepoId repo) async {
+    if (_sessions.peek()[repo]?.selected case final tab?) {
+      await _locate([tab]);
+      if (tab.directory != null) return tab.directory;
     }
+    return switch (_saved[_projectId(repo)]) {
+      {'directory': final String directory} => directory,
+      _ => null,
+    };
   }
 
   void select(TerminalTab tab) {
@@ -321,7 +371,16 @@ class Terminals {
     batch(() {
       if (rest.isEmpty) {
         _sessions.value = {..._sessions.peek()}..remove(repo);
-        _saved.remove(_projectId(repo) ?? session.projectId);
+        // Its tabs are forgotten; the folder it was in is kept.
+        final project = _projectId(repo) ?? session.projectId;
+        if (project != null) {
+          final directory = tab.directory ?? _saved[project]?['directory'];
+          if (directory == null) {
+            _saved.remove(project);
+          } else {
+            _saved[project] = {'directory': directory};
+          }
+        }
         if (repo == _repo) open.value = false;
       } else {
         _put(
@@ -343,20 +402,24 @@ class Terminals {
 
   /// Saves every project's tabs, with the folders their shells are in now.
   Future<void> save() async {
-    final live = [for (final s in _sessions.peek().values) ...s.tabs];
-    final pids = [for (final tab in live) ?tab._shell.pid];
-    if (pids.isNotEmpty) {
-      try {
-        final found = await workingDirectories(pids)
-            .timeout(const Duration(seconds: 2));
-        for (final tab in live) {
-          tab.directory = found[tab._shell.pid] ?? tab.directory;
-        }
-      } catch (e) {
-        developer.log('terminal: no folders: $e', name: 'gitdash');
-      }
-    }
+    await _locate([for (final s in _sessions.peek().values) ...s.tabs]);
     _write();
+  }
+
+  /// Notes the folder each of `tabs`' shells is in now, those that can be
+  /// told.
+  Future<void> _locate(List<TerminalTab> tabs) async {
+    final pids = [for (final tab in tabs) ?tab._shell.pid];
+    if (pids.isEmpty) return;
+    try {
+      final found = await workingDirectories(pids)
+          .timeout(const Duration(seconds: 2));
+      for (final tab in tabs) {
+        tab.directory = found[tab._shell.pid] ?? tab.directory;
+      }
+    } catch (e) {
+      developer.log('terminal: no folders: $e', name: 'gitdash');
+    }
   }
 
   /// Gives `repo` its tabs, if it has none: those saved, or a new one.
@@ -386,7 +449,13 @@ class Terminals {
         );
       }
     } else {
-      _add(repo);
+      _add(
+        repo,
+        directory: switch (saved) {
+          {'directory': final String directory} => directory,
+          _ => null,
+        },
+      );
     }
   }
 
@@ -466,6 +535,8 @@ class Terminals {
       final project = _projectId(repo) ?? session.projectId;
       if (project == null) continue;
       _saved[project] = {
+        'directory':
+            session.selected.directory ?? _saved[project]?['directory'],
         'selected': session.tabs.indexOf(session.selected),
         'tabs': [
           for (final tab in session.tabs)

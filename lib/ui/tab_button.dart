@@ -22,10 +22,14 @@ import 'task_modal.dart';
 import 'task.dart' show copyLinks;
 
 class TabButton extends SignalStatefulWidget {
-  const TabButton(this.target, this.icon, {super.key});
+  const TabButton(this.target, this.icon, {super.key, this.shortcut});
 
   final Nav target;
   final Icons icon;
+
+  /// The key (a digit or a letter) that goes here with Command; it shows
+  /// at the row's end while Command is held.
+  final String? shortcut;
 
   @override
   State<TabButton> createState() => _TabButtonState();
@@ -126,7 +130,10 @@ class _TabButtonState extends State<TabButton> {
                         )
                       : Label(target.title, maxLines: 1),
                 ),
-                if (target.repository != null && !_renaming)
+                if (widget.shortcut case final key?
+                    when commandHeld.value && !_renaming)
+                  ShortcutHint(key)
+                else if (target.repository != null && !_renaming)
                   Opacity(
                     opacity: _hovered || _menuOpen ? 1 : 0,
                     child: GestureDetector(

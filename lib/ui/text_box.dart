@@ -22,7 +22,8 @@ BoxStyler textBoxFrame({bool focused = false}) => BoxStyler()
 /// A text box editing `controller`'s Markdown, showing `hint` while empty,
 /// with `buttons` at its bottom right while `showButtons`; at least
 /// `minHeight` tall. `onChanged` runs after each edit; Shift-Return runs
-/// `onSubmit` (its main button's action), as Return makes a new line.
+/// `onSubmit` (its main button's action), as Return makes a new line. A
+/// click outside the box, its buttons included, lets go of the focus.
 class TextBox extends StatefulWidget {
   const TextBox({
     super.key,
@@ -86,41 +87,46 @@ class _TextBoxState extends State<TextBox> {
   }
 
   @override
-  Widget build(BuildContext context) => Box(
-    style: textBoxFrame(focused: _focus.hasFocus),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
-      children: [
-        GestureDetector(
-          // A press below the text puts the caret at its end.
-          behavior: HitTestBehavior.translucent,
-          onTap: () {
-            if (_focus.hasFocus) return;
-            final controller = widget.controller;
-            controller.selection = TextSelection.collapsed(
-              offset: controller.text.length,
-            );
-            _focus.requestFocus();
-          },
-          child: MarkdownEditor(
-            widget.controller,
-            compact: true,
-            hint: widget.hint,
-            autofocus: widget.autofocus,
-            focusNode: _focus,
-            onSubmit: widget.onSubmit,
-            // Less the box's `py-2.5` and border.
-            minHeight: widget.minHeight - 22,
+  Widget build(BuildContext context) => TapRegion(
+    onTapOutside: (_) {
+      if (_focus.hasFocus) _focus.unfocus();
+    },
+    child: Box(
+      style: textBoxFrame(focused: _focus.hasFocus),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          GestureDetector(
+            // A press below the text puts the caret at its end.
+            behavior: HitTestBehavior.translucent,
+            onTap: () {
+              if (_focus.hasFocus) return;
+              final controller = widget.controller;
+              controller.selection = TextSelection.collapsed(
+                offset: controller.text.length,
+              );
+              _focus.requestFocus();
+            },
+            child: MarkdownEditor(
+              widget.controller,
+              compact: true,
+              hint: widget.hint,
+              autofocus: widget.autofocus,
+              focusNode: _focus,
+              onSubmit: widget.onSubmit,
+              // Less the box's `py-2.5` and border.
+              minHeight: widget.minHeight - 22,
+            ),
           ),
-        ),
-        if (widget.showButtons && widget.buttons.isNotEmpty)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            spacing: 8,
-            children: widget.buttons,
-          ),
-      ],
+          if (widget.showButtons && widget.buttons.isNotEmpty)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              spacing: 8,
+              children: widget.buttons,
+            ),
+        ],
+      ),
     ),
   );
 }

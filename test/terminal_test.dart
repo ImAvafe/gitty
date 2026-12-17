@@ -257,6 +257,27 @@ void main() {
     expect(shells.map((s) => s.written.toString()).join(), isEmpty);
   });
 
+  testWidgets('a click outside the pane stops it taking keys; it stays shown', (
+    tester,
+  ) async {
+    await pump(tester);
+    terminals.show();
+    await tester.pumpAndSettle();
+    final tab = terminals.selected.value!;
+    expect(tab.focus.hasFocus, isTrue);
+    await tester.tapAt(
+      tester.getCenter(find.text('Add a terminal pane')),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(TerminalPane), findsOneWidget);
+    expect(tab.focus.hasFocus, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(shells.single.written.toString(), isEmpty);
+  });
+
   testWidgets('Shift-Return adds a new line, not running the command', (
     tester,
   ) async {
@@ -300,7 +321,7 @@ void main() {
     await pump(tester);
     terminals.show();
     await tester.pumpAndSettle();
-    terminals.add();
+    await terminals.add();
     final first = terminals.tabs.value;
     expect(first, hasLength(2));
 
@@ -352,7 +373,8 @@ void main() {
     expect(line.getForeground(0), isNot(line.getForeground(4)));
   });
 
-  testWidgets("closing a project's last tab forgets it", (tester) async {
+  testWidgets("closing a project's last tab forgets its output, not its "
+      'folder', (tester) async {
     await pump(tester);
     terminals.show();
     await tester.pumpAndSettle();
@@ -361,10 +383,35 @@ void main() {
     await tester.runAsync(terminals.save);
     terminals.close(terminals.tabs.value.single);
     await tester.pumpAndSettle();
+    // In this run, and the next.
+    terminals.show();
+    await tester.pumpAndSettle();
+    expect(shells.last.directory, '/folder/1');
+    terminals.close(terminals.tabs.value.single);
+    await tester.pumpAndSettle();
     terminals.reset();
     terminals.show();
     await tester.pumpAndSettle();
-    expect(shells.last.directory, isNull);
+    expect(shells.last.directory, '/folder/1');
+    final screen = terminals.tabs.value.single.terminal.buffer.getText();
+    expect(screen, isNot(contains('old')));
+  });
+
+  testWidgets('a new tab starts in the folder the selected one is in', (
+    tester,
+  ) async {
+    await pump(tester);
+    terminals.show();
+    await tester.pumpAndSettle();
+    expect(shells.single.directory, isNull);
+    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyT);
+    expect([for (final s in shells) s.directory], [null, '/folder/1']);
+    // The project's other tabs, and new ones of its next run, follow it.
+    await tester.runAsync(terminals.save);
+    terminals.reset();
+    terminals.add();
+    await tester.pumpAndSettle();
+    expect(shells.last.directory, '/folder/2');
   });
 
   test('a link the shell would take apart is quoted', () {

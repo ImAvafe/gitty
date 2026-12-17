@@ -20,6 +20,7 @@ import '../state/terminal.dart';
 import '../theme/gitdash_theme.dart';
 import 'add_repository_modal.dart';
 import 'commit_modal.dart';
+import 'common.dart' show commandHeld;
 import 'confirm_modal.dart';
 import 'name_modal.dart';
 import 'docs_sidebar.dart';
@@ -62,21 +63,37 @@ bool _typing() {
       context.findAncestorWidgetOfExactType<CodeForge>() != null;
 }
 
+/// Whether something over the root panes takes the keys: a modal, a menu or
+/// the terminal.
+bool _overlaid() =>
+    search.open.peek() ||
+    repositories.pickerOpen.peek() ||
+    issueView.open.peek() != null ||
+    taskRequest.peek() != null ||
+    docs.pendingCommit.peek() != null ||
+    nameRequest.peek() != null ||
+    confirmation.peek() != null ||
+    menuHasFocus() ||
+    _inTerminal();
+
+/// The keys that pick a project with Command, the first project's first.
+final _digits = [
+  LogicalKeyboardKey.digit1,
+  LogicalKeyboardKey.digit2,
+  LogicalKeyboardKey.digit3,
+  LogicalKeyboardKey.digit4,
+  LogicalKeyboardKey.digit5,
+  LogicalKeyboardKey.digit6,
+  LogicalKeyboardKey.digit7,
+  LogicalKeyboardKey.digit8,
+  LogicalKeyboardKey.digit9,
+];
+
 /// Whether Escape closes the open doc: nothing over it takes the key (a
 /// modal, a menu, a field; the doc's own editor does not count).
 bool _docTakesEscape() {
   if (untracked(docs.shown) == null) return false;
-  if (search.open.peek() ||
-      repositories.pickerOpen.peek() ||
-      issueView.open.peek() != null ||
-      taskRequest.peek() != null ||
-      docs.pendingCommit.peek() != null ||
-      nameRequest.peek() != null ||
-      confirmation.peek() != null ||
-      menuHasFocus() ||
-      _inTerminal()) {
-    return false;
-  }
+  if (_overlaid()) return false;
   final context = FocusManager.instance.primaryFocus?.context;
   return context == null ||
       (context.widget is! EditableText &&
@@ -107,13 +124,21 @@ class _InterfaceState extends State<Interface> {
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_trackCommand);
     HardwareKeyboard.instance.addHandler(_onKey);
   }
 
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKey);
+    HardwareKeyboard.instance.removeHandler(_trackCommand);
     super.dispose();
+  }
+
+  /// Notes whether Command is held, for [ShortcutHint]s; takes no key.
+  bool _trackCommand(KeyEvent event) {
+    commandHeld.value = HardwareKeyboard.instance.isMetaPressed;
+    return false;
   }
 
   /// Escape lets go of the tasks picked with Command-click, wherever the
@@ -122,9 +147,15 @@ class _InterfaceState extends State<Interface> {
   /// a new task, also from inside a field. Command-C
   /// (or Control-C) outside a field copies the links of the picked tasks,
   /// or of the one under the pointer. Command-Z outside a field undoes the
-  /// last board move or rename; Command-Shift-Z redoes it. Command-S
+  /// last board move or rename; Command-Shift-Z redoes it. Command-I and
+  /// Command-A go to Inbox and Assigned, outside a field (where Command-A
+  /// selects all) while nothing is over the root panes. Command-S
   /// saves the open doc (asking for a commit message), also from inside it;
-  /// Command-E switches it between rendered and its source.
+  /// Command-E switches it between rendered and its source. Command-1 to 9
+  /// go to the favorites, then the other projects, in sidebar order
+  /// ([Repositories.shortcutOrder]), while no
+  /// modal, menu or the terminal (which takes them for its tabs) is over the
+  /// root panes.
   bool _onKey(KeyEvent event) {
     if (event is! KeyDownEvent) return false;
     if (event.logicalKey == LogicalKeyboardKey.escape) {
@@ -185,6 +216,32 @@ class _InterfaceState extends State<Interface> {
         !keyboard.isControlPressed &&
         !_typing()) {
       return keyboard.isShiftPressed ? issues.redo() : issues.undo();
+    }
+    final page = switch (event.logicalKey) {
+      LogicalKeyboardKey.keyI => const InboxNav(),
+      LogicalKeyboardKey.keyA => const AssignedNav(),
+      _ => null,
+    };
+    if (page != null &&
+        keyboard.isMetaPressed &&
+        !keyboard.isShiftPressed &&
+        !keyboard.isAltPressed &&
+        !keyboard.isControlPressed &&
+        !_typing() &&
+        !_overlaid()) {
+      navigation.selected.value = page;
+      return true;
+    }
+    final at = _digits.indexOf(event.logicalKey);
+    if (at >= 0 &&
+        keyboard.isMetaPressed &&
+        !keyboard.isShiftPressed &&
+        !keyboard.isAltPressed &&
+        !keyboard.isControlPressed &&
+        !_overlaid()) {
+      final order = repositories.shortcutOrder();
+      if (at < order.length) navigation.selected.value = order[at];
+      return true;
     }
     return false;
   }

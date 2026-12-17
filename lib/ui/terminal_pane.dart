@@ -86,8 +86,15 @@ Future<void> _close(TerminalTab tab) async {
 class TerminalPane extends StatelessWidget {
   const TerminalPane({super.key});
 
+  /// A press outside the pane lets go of the keyboard focus, so the root
+  /// panes take their keys again (Command-1 to 9 pick a project there).
   @override
-  Widget build(BuildContext context) => DragTarget<Object>(
+  Widget build(BuildContext context) => TapRegion(
+    onTapOutside: (_) => terminals.selected.peek()?.focus.unfocus(),
+    child: _pane(),
+  );
+
+  Widget _pane() => DragTarget<Object>(
     onWillAcceptWithDetails: (_) => linkDrag.urls != null,
     onAcceptWithDetails: (_) =>
         terminals.selected.peek()?.pasteLinks(linkDrag.urls ?? const []),
@@ -121,7 +128,6 @@ class TerminalPane extends StatelessWidget {
                           key: ObjectKey(tab),
                           controller: tab.controller,
                           focusNode: tab.focus,
-                          autofocus: true,
                           theme: _theme(context),
                           textStyle: const TerminalStyle(
                             fontSize: 13,
@@ -155,8 +161,12 @@ class _Tabs extends SignalWidget {
             child: Row(
               spacing: 4,
               children: [
-                for (final tab in terminals.tabs.value)
-                  _Tab(tab, key: ObjectKey(tab)),
+                for (final (i, tab) in terminals.tabs.value.indexed)
+                  _Tab(
+                    tab,
+                    key: ObjectKey(tab),
+                    shortcut: i < 9 ? i + 1 : null,
+                  ),
                 IconButton(Icons.add, size: 20, onPress: terminals.add),
               ],
             ),
@@ -169,9 +179,13 @@ class _Tabs extends SignalWidget {
 }
 
 class _Tab extends SignalWidget {
-  const _Tab(this.tab, {super.key});
+  const _Tab(this.tab, {super.key, this.shortcut});
 
   final TerminalTab tab;
+
+  /// The digit that picks it with Command; it shows at the tab's end while
+  /// Command is held.
+  final int? shortcut;
 
   @override
   Widget build(BuildContext context) {
@@ -195,12 +209,15 @@ class _Tab extends SignalWidget {
             constraints: const BoxConstraints(maxWidth: 160),
             child: Label(tab.title.value, maxLines: 1),
           ),
-          IconButton(
-            Icons.dismiss,
-            size: 16,
-            padding: 1,
-            onPress: () => _close(tab),
-          ),
+          if (shortcut case final number? when commandHeld.value)
+            ShortcutHint('$number')
+          else
+            IconButton(
+              Icons.dismiss,
+              size: 16,
+              padding: 1,
+              onPress: () => _close(tab),
+            ),
         ],
       ),
     );
