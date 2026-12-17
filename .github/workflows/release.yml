@@ -1,0 +1,150 @@
+name: Release
+
+# Run by hand from the Actions tab: builds Gitty for macOS, Windows and Linux
+# from the chosen branch, then tags that commit v<version> and publishes a
+# GitHub Release with the three downloads. The version comes from
+# pubspec.yaml: bump it there before running this.
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: "Create the release as a draft"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: "3.50.3"
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Read version from pubspec.yaml
+        id: version
+        run: |
+          # "version: 1.2.0+5" → 1.2.0 (the +build part stays in the build only)
+          VERSION=$(sed -nE 's/^version:[[:space:]]*([^+[:space:]]+).*/\1/p' pubspec.yaml)
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=pubspec.yaml::Couldn't read a version like 1.2.0 from pubspec.yaml, got '$VERSION'"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Releasing $VERSION"
+      - name: Check the tag is new
+        env:
+          TAG: v${{ steps.version.outputs.version }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::error::Tag $TAG already exists"
+            exit 1
+          fi
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: check
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+            target: macos
+          - name: Windows
+            os: windows-latest
+            target: windows
+          - name: Linux
+            os: ubuntu-latest
+            target: linux
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Build
+        run: flutter build ${{ matrix.target }} --release
+
+      - name: Package macOS (.dmg)
+        if: matrix.target == 'macos'
+        run: |
+          mkdir -p dist stage
+          ditto build/macos/Build/Products/Release/Gitty.app stage/Gitty.app
+          ln -s /Applications stage/Applications
+          hdiutil create -volname "Gitty" -srcfolder stage -ov -format UDZO \
+            "dist/Gitty-$VERSION-macos.dmg"
+
+      - name: Package Windows (.zip)
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path build/windows/x64/runner/Release/* `
+            -DestinationPath "dist/Gitty-$env:VERSION-windows-x64.zip"
+
+      - name: Package Linux (.tar.gz)
+        if: matrix.target == 'linux'
+        run: |
+          mkdir -p dist
+          cp -r build/linux/x64/release/bundle gitty
+          tar -czf "dist/Gitty-$VERSION-linux-x64.tar.gz" gitty
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gitty-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      TAG: v${{ needs.check.outputs.version }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: gitty-*
+          merge-multiple: true
+
+      - name: Create tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" dist/* \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "Gitty $VERSION" \
+            --generate-notes \
+            ${{ inputs.draft && '--draft' || '' }}
