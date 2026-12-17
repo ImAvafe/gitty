@@ -1,32 +1,7 @@
 # Gitty
 
-Your GitHub Projects as boards, on macOS. Each repository you add gets a GitHub Project, titled with its name, whose Status columns Gitty shows as a board you can drag cards across. Gitty talks to GitHub directly; your token stays in your Keychain. Each project has a terminal (Control-`) under its board, whose tabs, their folders and old output come back the next time (they are kept unencrypted on your Mac); drag a task or doc into it to paste its GitHub link. So that its shell can reach your files, the app runs without the macOS App Sandbox.
+Tasks and docs for your GitHub repositories, powered by Issues and Markdown. The only backend is GitHub itself, so you don't need yet another service. Also comes with a terminal for drag-and-drop agent handoff!
 
-Built with Flutter, [Mix](https://pub.dev/packages/mix) and [Remix](https://pub.dev/packages/remix) for the interface, [Signals](https://pub.dev/packages/signals) for state, and [window_manager](https://pub.dev/packages/window_manager) for the frameless window, and [xterm](https://pub.dev/packages/xterm) with [flutter_pty](https://pub.dev/packages/flutter_pty) for the terminal. The design lives in Figma.
+<img width="1512" height="982" alt="Screenshot 2026-12-17 at 12 47 39 PM" src="https://github.com/user-attachments/assets/637e53f8-8bda-4408-9eb7-778fec82b8a1" />
 
-## Run
-
-```bash
-flutter run -d macos
-```
-
-## Layout
-
-- `lib/github/`: GitHub's GraphQL API, device-flow sign-in, and the native bridge (Keychain, links, appearance) in `macos/Runner/MainFlutterWindow.swift`.
-- `lib/state/`: the app's state as signals (sign-in, repositories, issues, the issue view, search, navigation, preferences). GitHub is the source of truth: a board is a Project whose short description is `Gitty board for owner/name`, its name is the Project's title, and removing it closes the Project. Only what GitHub can't hold (the sidebar's order, favorites and the appearance) is saved, to `~/Library/Application Support/io.github.imavafe.Gitty/gitty.json`.
-- `lib/theme/`: Tailwind tokens and Gitty's colors, as a `MixScope`.
-- `lib/ui/`: the interface, one file per Figma component.
-
-## Tools
-
-```bash
-SCREENSHOTS=1 flutter test test/tool/screenshots_test.dart
-```
-
-Renders 1920×1080 screenshots with sample data into `build/screenshots/`.
-
-```bash
-tool/build_dev_dmg.sh
-```
-
-Builds `Gitty Dev.dmg` at the project root: a launcher app that runs `flutter run -d macos` in this checkout in the background, with no Terminal window. Flutter's output goes to `~/Library/Logs/Gitty Dev.log`. The checkout's path and your shell's `PATH` are built in, so run it again if either changes.
+Made with Flutter, [Mix](https://pub.dev/packages/mix) and [Remix](https://pub.dev/packages/remix) for the interface. State management with [Signals](https://pub.dev/packages/signals). And [window_manager](https://pub.dev/packages/window_manager), [xterm](https://pub.dev/packages/xterm), [flutter_pty](https://pub.dev/packages/flutter_pty) for more particular needs.
