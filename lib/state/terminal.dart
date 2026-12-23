@@ -16,7 +16,7 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_pty/flutter_pty.dart';
 import 'package:signals/signals_flutter.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm2/xterm.dart';
 
 import 'navigation.dart';
 import 'repositories.dart';
@@ -139,40 +139,6 @@ Future<String?> _foreground(int pid) async {
   return name.isEmpty ? 'A program' : name;
 }
 
-/// xterm's mouse reports, with the wheel's fixed: xterm 4.0.0 reports
-/// turning it up as button 68 and down as 69, which mean the wheel with
-/// Shift held, so programs that take the mouse (Claude Code) don't scroll.
-/// They are 64 and 65 (66 and 67 to the sides).
-class _Mouse implements TerminalMouseHandler {
-  const _Mouse();
-
-  @override
-  String? call(TerminalMouseEvent event) {
-    final button = event.button;
-    if (!button.isWheel) return defaultMouseHandler(event);
-    // The wheel has no release to report.
-    if (!event.state.mouseMode.reportScroll ||
-        event.buttonState == TerminalMouseButtonState.up) {
-      return null;
-    }
-    final id = button.id - 4;
-    final x = event.position.x + 1;
-    final y = event.position.y + 1;
-    final mode = event.state.mouseReportMode;
-    // A place past the most the encoding holds is sent as a null byte.
-    String char(int value) =>
-        value > (mode == MouseReportMode.normal ? 223 : 2015)
-        ? '\x00'
-        : String.fromCharCode(32 + value);
-    return switch (mode) {
-      MouseReportMode.sgr => '\x1b[<$id;$x;${y}M',
-      MouseReportMode.urxvt => '\x1b[${32 + id};$x;${y}M',
-      MouseReportMode.normal || MouseReportMode.utf =>
-        '\x1b[M${String.fromCharCode(32 + id)}${char(x)}${char(y)}',
-    };
-  }
-}
-
 /// One tab: a shell and the screen it writes to.
 class TerminalTab {
   TerminalTab._(
@@ -204,7 +170,7 @@ class TerminalTab {
   /// The folder its shell was last seen in.
   String? directory;
   late final StreamSubscription<String> _output;
-  final terminal = Terminal(maxLines: 10000, mouseHandler: const _Mouse());
+  final terminal = Terminal(maxLines: 10000);
   final controller = TerminalController();
   final focus = FocusNode(debugLabel: 'terminal');
 

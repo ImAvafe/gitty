@@ -1,7 +1,7 @@
 /// A terminal's old output as text that draws it again, colors and all.
 library;
 
-import 'package:xterm/core.dart';
+import 'package:xterm2/core.dart';
 
 /// The most lines a tab keeps between runs.
 const _maxLines = 2000;

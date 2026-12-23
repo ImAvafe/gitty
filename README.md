@@ -10,7 +10,7 @@ Navigate to the [latest release](https://github.com/imavafe/gitty/releases/lates
 
 ## Tech
 
-Flutter for beautiful and performant cross-platform! [Mix](https://pub.dev/packages/mix) and [Remix](https://pub.dev/packages/remix) for the interface. State management with [Signals](https://pub.dev/packages/signals). And [window_manager](https://pub.dev/packages/window_manager), [xterm](https://pub.dev/packages/xterm), [flutter_pty](https://pub.dev/packages/flutter_pty) for more particular needs.
+Flutter for beautiful and performant cross-platform! [Mix](https://pub.dev/packages/mix) and [Remix](https://pub.dev/packages/remix) for the interface. State management with [Signals](https://pub.dev/packages/signals). And [window_manager](https://pub.dev/packages/window_manager), [xterm2](https://pub.dev/packages/xterm2), [flutter_pty](https://pub.dev/packages/flutter_pty) for more particular needs.
 
 ## Contribute
 

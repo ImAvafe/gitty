@@ -20,6 +20,7 @@ import 'package:gitty/state/terminal.dart';
 import 'package:gitty/state/user.dart';
 import 'package:gitty/ui/confirm_modal.dart';
 import 'package:gitty/ui/terminal_pane.dart';
+import 'package:xterm2/xterm.dart' show CellAttr, TerminalView;
 
 class _FakeShell implements Shell {
   _FakeShell(this.directory, this.pid);
@@ -175,6 +176,51 @@ void main() {
     await tester.pumpAndSettle();
     final screen = terminals.selected.value!.terminal.buffer.getText();
     expect(screen, contains('hello from the shell'));
+  });
+
+  testWidgets('what Claude Code draws lands where it should', (tester) async {
+    await pump(tester);
+    terminals.show();
+    await tester.pumpAndSettle();
+    final terminal = terminals.selected.value!.terminal;
+    // A row alone goes to that row's start; xterm 4.0.0 went to the top left.
+    shells.single.print('\x1b[2J\x1b[3;5Hthree\x1b[4Hfour\x1b[Hone');
+    await tester.pumpAndSettle();
+    String row(int y) =>
+        terminal.buffer.lines[terminal.buffer.scrollBack + y].getText();
+    expect(row(0).trimRight(), 'one');
+    expect(row(2).trim(), 'three');
+    expect(row(3).trimRight(), 'four');
+
+    // 22 ends bold as well as faint, and setting up the keyboard isn't a
+    // text style.
+    shells.single.print('\x1b[2J\x1b[H\x1b[1m\x1b[22ma\x1b[>4;2mb');
+    await tester.pumpAndSettle();
+    final line = terminal.buffer.lines[terminal.buffer.scrollBack];
+    const styles = CellAttr.bold | CellAttr.faint | CellAttr.underline;
+    expect(line.getText().trimRight(), 'ab');
+    expect(line.getAttributes(0) & styles, 0);
+    expect(line.getAttributes(1) & styles, 0);
+  });
+
+  testWidgets('the wheel scrolls a program that takes the mouse', (
+    tester,
+  ) async {
+    await pump(tester);
+    terminals.show();
+    await tester.pumpAndSettle();
+    shells.single.print('\x1b[?1049h\x1b[?1000h\x1b[?1006h');
+    await tester.pumpAndSettle();
+    shells.single.written.clear();
+    final mouse = TestPointer(1, PointerDeviceKind.mouse);
+    mouse.hover(tester.getCenter(find.byType(TerminalView)));
+    await tester.sendEventToBinding(mouse.scroll(const Offset(0, -60)));
+    await tester.pumpAndSettle();
+    expect(shells.single.written.toString(), startsWith('\x1b[<64;'));
+    shells.single.written.clear();
+    await tester.sendEventToBinding(mouse.scroll(const Offset(0, 60)));
+    await tester.pumpAndSettle();
+    expect(shells.single.written.toString(), startsWith('\x1b[<65;'));
   });
 
   testWidgets('Control-` hides the terminal when the focus is elsewhere, or '

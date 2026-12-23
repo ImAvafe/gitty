@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mix/mix.dart';
 import 'package:signals/signals_flutter.dart';
-import 'package:xterm/xterm.dart' show TerminalView;
+import 'package:xterm2/xterm.dart' show TerminalView;
 
 import '../state/docs.dart';
 import '../state/issue_view.dart';
